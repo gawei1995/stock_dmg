@@ -88,16 +88,19 @@ export class LongbridgeClient {
     );
     this.client = null;
     this.transport = null;
+    this.connectionPendingValidation = false;
     this.tools = new Map();
     this.connecting = null;
     this.connectingGeneration = null;
+    this.disconnecting = null;
     this.connectionGeneration = 0;
     this.authorizationCallbacks = new Set();
-    this.closedAuthorizationCallbacks = new WeakSet();
+    this.authorizationCallbackStarts = new WeakMap();
+    this.authorizationCallbackCloses = new WeakMap();
   }
 
   get connected() {
-    return Boolean(this.client && this.transport);
+    return Boolean(this.client && this.transport && !this.connectionPendingValidation);
   }
 
   async hasSavedAuthorization() {
@@ -114,9 +117,11 @@ export class LongbridgeClient {
   }
 
   async connect({ interactive = true } = {}) {
-    if (this.connected) return this.status();
+    // A reconnect must not race explicit credential deletion or callback cleanup.
+    while (this.disconnecting) await this.disconnecting;
     const generation = this.connectionGeneration;
     if (this.connecting && this.connectingGeneration === generation) return this.connecting;
+    if (this.connected) return this.status();
     const connecting = this.#connect({ interactive, generation }).finally(() => {
       if (this.connecting === connecting) {
         this.connecting = null;
@@ -129,26 +134,30 @@ export class LongbridgeClient {
   }
 
   async #connect({ interactive, generation }) {
+    this.connectionPendingValidation = true;
     const callback = this.callbackFactory();
     this.authorizationCallbacks.add(callback);
-    await callback.start();
-    this.#assertConnectionGeneration(generation);
-    const provider = new DesktopOAuthProvider({
-      redirectUrl: callback.redirectUrl,
-      store: this.store,
-      keyPrefix: this.credentialPrefix,
-      commitGuard: () => generation === this.connectionGeneration,
-      onRedirect: async (url) => {
-        if (!interactive) {
-          throw new Error("Longbridge authorization is required.");
-        }
-        this.onStatus({ state: "awaiting_auth", message: "等待长桥浏览器授权" });
-        await this.openExternal(url.toString());
-      },
-    });
-    callback.setExpectedState(provider.state());
-
+    const starting = Promise.resolve().then(() => callback.start());
+    this.authorizationCallbackStarts.set(callback, starting);
+    let interactiveAuthorization = interactive;
     try {
+      await starting;
+      this.#assertConnectionGeneration(generation);
+      const provider = new DesktopOAuthProvider({
+        redirectUrl: callback.redirectUrl,
+        store: this.store,
+        keyPrefix: this.credentialPrefix,
+        commitGuard: () => generation === this.connectionGeneration,
+        onRedirect: async (url) => {
+          // The provider outlives this setup via its transport. Once the callback
+          // is closed, a later token failure must request an explicit reconnect.
+          if (!interactiveAuthorization) throw authorizationRequiredError();
+          this.onStatus({ state: "awaiting_auth", message: "等待长桥浏览器授权" });
+          await this.openExternal(url.toString());
+        },
+      });
+      callback.setExpectedState(provider.state());
+
       this.onStatus({ state: "connecting", message: "正在连接长桥只读 MCP" });
       const authResult = await this.authFn(provider, {
         serverUrl: new URL(this.endpoint),
@@ -157,7 +166,7 @@ export class LongbridgeClient {
       });
       this.#assertConnectionGeneration(generation);
       if (authResult === "REDIRECT") {
-        if (!interactive) throw new Error("Longbridge authorization is required.");
+        if (!interactive) throw authorizationRequiredError();
         const { code, state } = await callback.waitForCallback();
         this.#assertConnectionGeneration(generation);
         if (!provider.validateState(state)) {
@@ -177,17 +186,25 @@ export class LongbridgeClient {
       const listed = await activeClient.listTools();
       this.#assertConnectionGeneration(generation);
       if (activeClient !== this.client) throw staleConnectionGenerationError();
-      this.tools = new Map(listed.tools.map((tool) => [tool.name, tool]));
+      const tools = new Map(listed.tools.map((tool) => [tool.name, tool]));
       const forbidden = ["submit_order", "replace_order", "cancel_order"].filter((name) =>
-        this.tools.has(name),
+        tools.has(name),
       );
       if (forbidden.length) {
         throw new Error(`Longbridge endpoint exposed forbidden trade tools: ${forbidden.join(", ")}`);
       }
-      const missing = [...REQUIRED_TOOLS].filter((name) => !this.tools.has(name));
+      const missing = [...REQUIRED_TOOLS].filter((name) => !tools.has(name));
       if (missing.length) {
         throw new Error(`Longbridge read-only endpoint is missing required tools: ${missing.join(", ")}`);
       }
+      // A query joins this.connecting until the callback listener is retired.
+      // Do not advertise availability or expose tools before that boundary.
+      interactiveAuthorization = false;
+      await this.#closeAuthorizationCallback(callback);
+      this.#assertConnectionGeneration(generation);
+      if (activeClient !== this.client) throw staleConnectionGenerationError();
+      this.tools = tools;
+      this.connectionPendingValidation = false;
       const exposedOrderTools = listed.tools.filter((tool) => ORDER_TOOL_PATTERN.test(tool.name));
       this.onStatus({
         state: "connected",
@@ -200,12 +217,12 @@ export class LongbridgeClient {
       });
       return this.status();
     } catch (error) {
-      if (generation === this.connectionGeneration) {
-        this.tools.clear();
-        await this.#closeClient();
-      }
+      this.#assertConnectionGeneration(generation);
+      this.tools.clear();
+      await this.#closeClient();
       throw error;
     } finally {
+      interactiveAuthorization = false;
       await this.#closeAuthorizationCallback(callback);
     }
   }
@@ -253,7 +270,7 @@ export class LongbridgeClient {
     if (!READ_ONLY_TOOLS.has(name)) {
       throw new Error(`Tool ${name} is not in the desktop read-only allowlist.`);
     }
-    if (!this.connected) await this.connect({ interactive: false });
+    if (this.connecting || !this.connected) await this.connect({ interactive: false });
     if (!this.tools.has(name)) {
       throw new Error(`Longbridge tool ${name} is unavailable for this account.`);
     }
@@ -282,7 +299,12 @@ export class LongbridgeClient {
         new Error(extractErrorText(result) || `${name} failed.`),
       );
     }
-    const data = extractToolData(result);
+    let data;
+    try {
+      data = extractToolData(result, name);
+    } catch (error) {
+      throw await this.#handleToolError(name, error);
+    }
     // Some broker failures arrive as successful MCP envelopes (isError=false).
     // Never turn their empty placeholder fields into a successful data refresh.
     if (data && !Array.isArray(data) && typeof data === "object"
@@ -299,7 +321,7 @@ export class LongbridgeClient {
 
   async #handleToolError(name, error) {
     const classification = classifyLongbridgeError(error);
-    if (classification.kind === "auth" || classification.kind === "transport" || classification.reauth) {
+    if (["auth", "transport", "security"].includes(classification.kind) || classification.reauth) {
       this.tools.clear();
       await this.#closeClient();
     }
@@ -307,27 +329,36 @@ export class LongbridgeClient {
   }
 
   async disconnect({ forget = false } = {}) {
-    this.connectionGeneration += 1;
+    const previousDisconnect = this.disconnecting;
+    const generation = ++this.connectionGeneration;
     this.connecting = null;
     this.connectingGeneration = null;
     const callbacks = [...this.authorizationCallbacks];
     this.authorizationCallbacks.clear();
-    await Promise.allSettled(callbacks.map((callback) => this.#closeAuthorizationCallback(callback)));
-    await this.#closeClient();
+    // Detach synchronously so late cleanup cannot clear a newer connection.
+    const closingClient = this.#closeClient();
     this.tools.clear();
-    if (forget) {
-      const prefixes = [
-        this.credentialPrefix,
-        ...LEGACY_AUTHORIZATION_PROFILES.map((profile) =>
-          profile ? `${this.credentialBasePrefix}:${profile}` : this.credentialBasePrefix),
-      ];
-      for (const prefix of prefixes) {
-        for (const name of ["tokens", "clientInformation", "codeVerifier", "discoveryState"]) {
-          await this.store.delete(`${prefix}:${name}`);
+    const cleanup = Promise.allSettled([closingClient, ...callbacks.map((callback) => this.#closeAuthorizationCallback(callback))]);
+    const disconnecting = (async () => {
+      if (previousDisconnect) await previousDisconnect;
+      await cleanup;
+      if (forget) {
+        const prefixes = [
+          this.credentialPrefix,
+          ...LEGACY_AUTHORIZATION_PROFILES.map((profile) =>
+            profile ? `${this.credentialBasePrefix}:${profile}` : this.credentialBasePrefix),
+        ];
+        for (const prefix of prefixes) {
+          for (const name of ["tokens", "clientInformation", "codeVerifier", "discoveryState"]) {
+            await this.store.delete(`${prefix}:${name}`);
+          }
         }
       }
-    }
-    this.onStatus({ state: "disconnected", message: "长桥未连接" });
+      if (generation === this.connectionGeneration) this.onStatus({ state: "disconnected", message: "长桥未连接" });
+    })();
+    this.disconnecting = disconnecting;
+    try { await disconnecting; }
+    finally { if (this.disconnecting === disconnecting) this.disconnecting = null; }
   }
 
   #assertConnectionGeneration(generation) {
@@ -335,20 +366,33 @@ export class LongbridgeClient {
   }
 
   async #closeAuthorizationCallback(callback) {
-    this.authorizationCallbacks.delete(callback);
-    if (!callback || this.closedAuthorizationCallbacks.has(callback)) return;
-    this.closedAuthorizationCallbacks.add(callback);
-    await callback.close();
+    if (!callback) return;
+    if (!this.authorizationCallbackCloses.has(callback)) {
+      const closing = (async () => {
+        // Closing before an asynchronous start settles can leave a late listener
+        // alive. Both disconnect and finally share this one cleanup promise.
+        await this.authorizationCallbackStarts.get(callback)?.catch(() => {});
+        await callback.close();
+      })();
+      this.authorizationCallbackCloses.set(callback, closing);
+    }
+    try {
+      await this.authorizationCallbackCloses.get(callback);
+    } finally {
+      this.authorizationCallbacks.delete(callback);
+    }
   }
 
   async #closeClient() {
+    const transport = this.transport;
+    this.client = null;
+    this.transport = null;
+    this.connectionPendingValidation = false;
     try {
-      await this.transport?.close?.();
+      await transport?.close?.();
     } catch {
       // The remote server may already have closed the session.
     }
-    this.client = null;
-    this.transport = null;
   }
 }
 
@@ -366,10 +410,19 @@ export class LongbridgeToolError extends Error {
 }
 
 export function classifyLongbridgeError(error) {
+  if (error instanceof LongbridgeToolError) {
+    return { kind: error.kind, code: error.code, retryable: error.retryable, reauth: error.reauth };
+  }
   const message = error instanceof Error ? error.message : String(error ?? "");
   const normalized = message.toLowerCase();
   const explicitCode = Number(error?.code);
   if (error?.code === "LONGBRIDGE_OAUTH_ISSUER_REQUIRED") {
+    return { kind: "auth", code: 401, retryable: false, reauth: true };
+  }
+  if (["LONGBRIDGE_OAUTH_ENDPOINT_REJECTED", "LONGBRIDGE_OAUTH_SCOPE_REJECTED", "LONGBRIDGE_MCP_ENDPOINT_REJECTED"].includes(error?.code)) {
+    return { kind: "security", code: null, retryable: false, reauth: false };
+  }
+  if (error?.code === "LONGBRIDGE_AUTHORIZATION_REQUIRED") {
     return { kind: "auth", code: 401, retryable: false, reauth: true };
   }
   if (
@@ -422,19 +475,57 @@ function staleConnectionGenerationError() {
   return error;
 }
 
+function authorizationRequiredError() {
+  const error = new Error("Longbridge authorization is required.");
+  error.code = "LONGBRIDGE_AUTHORIZATION_REQUIRED";
+  return error;
+}
+
 function validateEndpoint(value) {
-  const url = new URL(value);
-  if (url.protocol !== "https:" || url.hostname !== "mcp.longbridge.com" || url.pathname !== "/v2") {
-    throw new Error("Longbridge MCP endpoint must be the global HTTPS /v2 read-only endpoint.");
+  let url;
+  try { url = new URL(value); } catch { /* Invalid endpoint stays rejected below. */ }
+  if (!url || url.origin !== "https://mcp.longbridge.com" || url.username || url.password
+    || url.pathname !== "/v2" || url.search || url.hash) {
+    const error = new Error("Longbridge MCP endpoint must be the global HTTPS /v2 read-only endpoint.");
+    error.code = "LONGBRIDGE_MCP_ENDPOINT_REJECTED";
+    throw error;
   }
-  url.search = "";
-  url.hash = "";
   return url.toString();
 }
 
-export function extractToolData(result) {
+// The v2 server wraps array roots in structuredContent even though its
+// parallel text is still bare JSON. Object roots can also own an items field.
+const ARRAY_RESULTS = new Set([
+  "account_balance", "quote", "option_quote", "candlesticks",
+  "history_orders", "history_executions", "today_orders", "today_executions",
+]);
+
+export function extractToolData(result, name) {
+  const value = result?.structuredContent;
+  const failure = value && (value._outcome === "error"
+    || value.error_code != null && !["", "0"].includes(String(value.error_code).trim()));
+  if (failure) {
+    // Preserve the existing business error and authorization classification.
+    if (value.error_code != null && !["", "0"].includes(String(value.error_code).trim())) return value;
+    throw new Error("长桥查询返回错误，未使用附带数据。");
+  }
+  if (result?._meta?._truncated != null || value?._truncated != null) {
+    throw new Error("长桥返回的数据已截断，请稍后刷新，未将部分结果作为完整数据。");
+  }
   if (result?.structuredContent && Object.keys(result.structuredContent).length) {
-    return result.structuredContent;
+    if ("_outcome" in Object(value)) {
+      if (value._outcome === "array" && Array.isArray(value.items)
+          && (!name || ARRAY_RESULTS.has(name))) return value.items;
+      if (value._outcome !== "data" || ARRAY_RESULTS.has(name)) {
+        throw new Error("长桥返回格式未通过校验，未使用未经验证的数据。");
+      }
+    } else if (ARRAY_RESULTS.has(name) && Array.isArray(value.items)
+        && Object.keys(value).length === 1) {
+      // Older array envelopes lack a discriminator. Never unwrap a mixed
+      // object, an error, or a tool whose declared output is an object.
+      return value.items;
+    }
+    return value;
   }
   const texts = (result?.content ?? [])
     .filter((item) => item.type === "text")

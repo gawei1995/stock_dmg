@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import {
   buildAnalysisEvidence,
+  buildScopedAnalysisContext,
   buildTradingEvidence,
   calculatePortfolioRisk,
 } from "../src/engine/agent.mjs";
@@ -638,9 +639,21 @@ test("portfolio radar preserves source identity and only calls a matching curren
 });
 
 test("IBKR and combined portfolio radar use only matching market references, never Longbridge holdings coverage", async () => {
+  const { buildCodexEvidence, buildWorkspaceAdditionalContext, validateWorkspaceEvidenceDelivery } =
+    await import("../src/engine/codex-workspace.mjs");
   const original = portfolioFixture();
   original.accountScopeIdentity = { scopeId: "fixture-longbridge-A" };
+  original.positions[1].symbol = "PRIVATE.US";
   const technicalRadar = radarForPortfolio(original);
+  const marker = "unselected-radar-detail";
+  technicalRadar.summary.coverage.loads = [{ symbol: "PRIVATE.US" }];
+  technicalRadar.summary.capabilityMatrix = { source: marker };
+  technicalRadar.limitations = [marker];
+  Object.assign(technicalRadar.items.find(item => item.symbol === "AAPL.US"), {
+    structure: { short: "bullish" }, memberships: ["watchlist", marker],
+    comparison: { changedFields: [{ field: "universeMembership", to: marker }] },
+    degradedReasons: [marker],
+  });
   const unchanged = structuredClone(technicalRadar);
   for (const brokerScope of ["ibkr", "all"]) {
     const portfolio = portfolioFixture();
@@ -653,16 +666,53 @@ test("IBKR and combined portfolio radar use only matching market references, nev
     const run = await buildAnalysisEvidence({ scope: "portfolio", portfolio, technicalRadar });
     const radar = run.analysisContext.technicalRadar;
     assert.equal(radar.status, "partial", brokerScope);
-    assert.equal(radar.accountScopeId, "fixture-longbridge-A");
+    assert.equal(radar.accountScopeId, brokerScope === "all" ? "fixture-longbridge-A" : null);
     assert.equal(radar.portfolioBinding.sameAccountScope, false);
     assert.equal(radar.portfolioBinding.usage, "matching_symbols_market_reference_only");
     assert.deepEqual(radar.cards.map(item => item.symbol), ["AAPL.US"]);
+    assert.equal(radar.cards[0].structure.short, "bullish");
+    assert.deepEqual(radar.cards[0].sourceMemberships, []);
+    assert.equal(radar.cards[0].comparison, null);
+    assert.equal(radar.cards[0].inputHash, null);
     assert.deepEqual(radar.coverage.missingSymbols, ["MSFT.US"]);
+    assert.equal(radar.coverage.sourceHoldingSymbols, null);
+    assert.equal(radar.coverage.omittedSourceCardCount, null);
     assert.equal(radar.rankings, null);
     assert.equal(radar.comparison, null);
     assert.equal(run.evidence.find(item => item.tool === "local:tier-a-technical-radar").status, "degraded");
+    const evidence = buildCodexEvidence({ portfolio, run, task: "synthetic portfolio" });
+    const contexts = buildWorkspaceAdditionalContext(evidence, "synthetic instructions");
+    assert.doesNotThrow(() => validateWorkspaceEvidenceDelivery(evidence, contexts));
+    const serialized = JSON.stringify(contexts);
+    assert.ok(serialized.includes("bullish"));
+    for (const secret of ["PRIVATE.US", marker, ...(brokerScope === "ibkr"
+      ? [technicalRadar.batchId, technicalRadar.accountScopeId, technicalRadar.recordHash, technicalRadar.inputHash] : [])]) {
+      assert.equal(serialized.includes(secret), false, secret);
+    }
   }
   assert.deepEqual(technicalRadar, unchanged);
+});
+
+test("an unrelated radar without matching positions exposes no roster, account, previous ratings or cached projection", async () => {
+  const original = portfolioFixture();
+  original.accountScopeIdentity = { scopeId: "unselected-longbridge" };
+  const batch = radarForPortfolio(original);
+  const portfolio = portfolioFixture();
+  portfolio.brokerScope = "ibkr";
+  portfolio.accountScopeIdentity = { broker: "ibkr", scopeId: "selected-ibkr" };
+  portfolio.positions = [{ ...portfolio.positions[0], symbol: "MSFT.US" }];
+  const run = await buildAnalysisEvidence({ scope: "portfolio", portfolio, technicalRadar: batch });
+  const radar = run.analysisContext.technicalRadar;
+  assert.equal(radar.available, false);
+  assert.deepEqual(radar.coverage.missingSymbols, ["MSFT.US"]);
+  assert.doesNotMatch(JSON.stringify(radar), /AAPL|TSM|unselected-longbridge|fixture-radar-batch/);
+  const previous = await buildAnalysisEvidence({ scope: "portfolio", portfolio: original, technicalRadar: batch });
+  const projected = buildScopedAnalysisContext({
+    scope: "portfolio", portfolio, risk: run.risk, technical: run.technical,
+    technicalRadar: previous.analysisContext.technicalRadar,
+  });
+  assert.equal(projected.technicalRadar.available, false);
+  assert.deepEqual(projected.technicalRadar.cards, []);
 });
 
 test("changed holdings and old sessions cannot inherit a complete radar coverage claim", async () => {

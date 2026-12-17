@@ -6,6 +6,13 @@ import { randomBytes } from "node:crypto";
 // scope 11 can place/replace/cancel orders.
 export const LONGBRIDGE_READ_SCOPE = "6 10";
 const REQUIRED_READ_SCOPES = new Set(LONGBRIDGE_READ_SCOPE.split(" "));
+// Current public discovery uses the MCP host for authorization and token
+// exchange; earlier clients used openapi. Both are exact endpoints, not a
+// wildcard trust rule for Longbridge domains or the MCP root tool surface.
+const AUTHORIZATION_ENDPOINTS = new Set([
+  "https://mcp.longbridge.com/oauth2/authorize",
+  "https://openapi.longbridge.com/oauth2/authorize",
+]);
 
 /**
  * Persistent OAuth 2.1 provider for the MCP TypeScript SDK.
@@ -88,19 +95,21 @@ export class DesktopOAuthProvider {
   }
 
   async redirectToAuthorization(url) {
-    const host = url.hostname;
-    const scopes = new Set((url.searchParams.get("scope") ?? "").split(/\s+/).filter(Boolean));
-    const allowedHost = host === "openapi.longbridge.com";
-    if (url.protocol !== "https:" || !allowedHost) {
-      throw new Error("Rejected an unexpected Longbridge authorization URL.");
+    this.#assertCommitAllowed();
+    if (!(url instanceof URL) || url.username || url.password || url.port || url.hash
+      || !AUTHORIZATION_ENDPOINTS.has(`${url.origin}${url.pathname}`)) {
+      throw oauthPolicyError("LONGBRIDGE_OAUTH_ENDPOINT_REJECTED", "Rejected an unexpected Longbridge authorization URL.");
     }
+    const scopes = new Set((url.searchParams.get("scope") ?? "").split(/\s+/).filter(Boolean));
     if (
-      scopes.size !== REQUIRED_READ_SCOPES.size
+      url.searchParams.getAll("scope").length !== 1
+      || scopes.size !== REQUIRED_READ_SCOPES.size
       || [...REQUIRED_READ_SCOPES].some((scope) => !scopes.has(scope))
     ) {
-      throw new Error("Rejected a Longbridge authorization request outside account.read + trade.read scopes 6 and 10.");
+      throw oauthPolicyError("LONGBRIDGE_OAUTH_SCOPE_REJECTED", "Rejected a Longbridge authorization request outside account.read + trade.read scopes 6 and 10.");
     }
     await this.onRedirect(url);
+    this.#assertCommitAllowed();
   }
 
   async saveCodeVerifier(value) {
@@ -109,7 +118,9 @@ export class DesktopOAuthProvider {
   }
 
   async codeVerifier() {
+    this.#assertCommitAllowed();
     const value = await this.store.get(this.#key("codeVerifier"));
+    this.#assertCommitAllowed();
     if (!value) throw new Error("Longbridge PKCE verifier is missing.");
     return value;
   }
@@ -120,7 +131,10 @@ export class DesktopOAuthProvider {
   }
 
   async discoveryState() {
-    return this.store.get(this.#key("discoveryState"));
+    this.#assertCommitAllowed();
+    const value = await this.store.get(this.#key("discoveryState"));
+    this.#assertCommitAllowed();
+    return value;
   }
 
   async invalidateCredentials(scope) {
@@ -152,6 +166,14 @@ export class DesktopOAuthProvider {
     error.code = "STALE_LONGBRIDGE_AUTHORIZATION_GENERATION";
     throw error;
   }
+}
+
+function oauthPolicyError(code, message) {
+  // Never include the rejected URL: query parameters may contain authorization
+  // state, client identifiers or other sensitive values.
+  const error = new Error(message);
+  error.code = code;
+  return error;
 }
 
 function normalizedIssuer(value) {

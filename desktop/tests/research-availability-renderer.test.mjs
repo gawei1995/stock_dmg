@@ -17,7 +17,7 @@ function implementation(name) {
 
 function functions(names, values) {
   const context = vm.createContext(values);
-  vm.runInContext(names.map(implementation).join("\n"), context);
+  vm.runInContext([...new Set([...names, "chatReadinessForStatus", "chatCanQueue", "cancelQueuedChat"])].map(implementation).join("\n"), context);
   return context;
 }
 
@@ -29,7 +29,7 @@ const restrictedMode = {
 function statusFixture() {
   const elements = Object.fromEntries([
     "agentAvailability", "agentGuardActions", "agentGuardRecheck", "agentGuardNewSession",
-    "agentRestrictedSession", "agentFullSession", "agentGuardFeedback",
+    "agentRestrictedSession", "agentFullSession", "agentGuardFeedback", "agentModeDetail", "agentDiagnosticDetail",
   ].map(key => [key, {}]));
   elements.codexBadge = { classList: { toggle() {} } };
   return functions(["agentNetworkRuntimeView", "setCodexStatus", "setAgentCapabilities", "recheckAgentReadOnlyGuard"], {
@@ -46,19 +46,18 @@ test("restricted research stays usable only with a positively verified ready gua
   for (const guard of [false, undefined]) {
     context.setCodexStatus({ available: true, ready: true, readOnlyGuardReady: guard, researchMode: restrictedMode });
     assert.equal(context.state.codexAvailable, false);
-    assert.equal(context.elements.codexBadge.textContent, "CODEX GUARD");
+    assert.equal(context.elements.codexBadge.textContent, "暂时无法发送");
   }
   context.setCodexStatus({ available: true, ready: true, readOnlyGuardReady: true,
     readOnlyGuard: { ready: false }, researchMode: restrictedMode });
   assert.equal(context.state.codexAvailable, false);
   context.setCodexStatus({ available: true, ready: true, readOnlyGuardReady: true, researchMode: restrictedMode });
   assert.equal(context.state.codexAvailable, true);
-  assert.equal(context.elements.codexBadge.textContent, "CODEX LIMITED");
-  assert.equal(context.elements.agentAvailability.hidden, false);
-  assert.match(context.elements.agentAvailability.textContent, /研究可用·外部工具受限/);
-  assert.match(context.elements.agentAvailability.textContent, /本对话的外部 MCP \/ Apps 已关闭/);
-  assert.match(context.elements.agentAvailability.textContent, /Skills、Web、项目文件.*只读券商数据/);
-  assert.match(context.elements.agentAvailability.textContent, /不表示券商账户断开/);
+  assert.equal(context.elements.codexBadge.textContent, "可以交流");
+  assert.equal(context.elements.agentAvailability.hidden, true);
+  assert.equal(context.elements.agentAvailability.textContent, "");
+  assert.match(context.elements.agentModeDetail.textContent, /外部 MCP \/ Apps 已关闭/);
+  assert.match(context.elements.agentModeDetail.textContent, /Skills、网页和文件/);
   assert.equal(context.elements.agentFullSession.hidden, false);
   assert.equal(context.elements.agentRestrictedSession.hidden, true);
   context.setCodexStatus({ available: true, ready: true, readOnlyGuardReady: true,
@@ -74,11 +73,11 @@ test("failed full conversations offer an explicit new restricted thread and neve
     researchMode: { kind: "full", available: false, recoveryAction: null } });
   assert.equal(context.elements.agentRestrictedSession.hidden, false);
   assert.equal(context.elements.agentFullSession.hidden, true);
-  assert.match(context.elements.agentAvailability.textContent, /原对话保留/);
-  assert.match(context.elements.agentAvailability.textContent, /仅该新对话关闭外部 MCP \/ Apps/);
+  assert.match(context.elements.agentAvailability.textContent, /当前对话暂时无法发送/);
+  assert.doesNotMatch(context.elements.agentAvailability.textContent, /MCP|GUARD|受限/);
   context.setCodexStatus({ available: true, ready: true, readOnlyGuardReady: true,
     researchMode: { kind: "full", available: true, recoveryAction: null } });
-  assert.equal(context.elements.codexBadge.textContent, "CODEX READY");
+  assert.equal(context.elements.codexBadge.textContent, "可以交流");
   assert.equal(context.elements.agentAvailability.hidden, true);
   assert.equal(context.elements.agentGuardActions.hidden, true);
 });
@@ -90,7 +89,7 @@ test("guard recheck preserves limited mode and does not promise external tool re
   context.setCodexStatus({ available: true, ready: true, readOnlyGuardReady: true, researchMode: restrictedMode });
   await context.recheckAgentReadOnlyGuard();
   assert.equal(context.state.codexAvailable, true);
-  assert.equal(context.elements.codexBadge.textContent, "CODEX LIMITED");
+  assert.equal(context.elements.codexBadge.textContent, "可以交流");
   assert.match(context.elements.agentGuardFeedback.textContent, /外部 MCP \/ Apps 仍关闭/);
   assert.match(context.elements.agentGuardFeedback.textContent, /显式新建完整工具对话/);
   assert.equal(creates, 0);
@@ -105,12 +104,12 @@ test("session creation sends a tool mode only from the two explicit supported ch
     return state.sessionViews.get(id);
   };
   const context = functions(["createAgentSession"], {
-    state, api: { agentSessions: { create: async request => {
+    state, elements: { agentInput: { value: "" } }, api: { agentSessions: { create: async request => {
       requests.push({ ...request });
       return { session: { id: `new-${++sequence}`, name: request.name } };
     } } },
     crypto: { randomUUID: () => `provisional-${sequence}` }, ensureSessionView,
-    saveActiveSessionView() {}, resetAgentConversation() {}, renderAgentSessions() {},
+    saveActiveSessionView() {}, restoreSessionComposer() {}, resetAgentConversation() {}, renderAgentSessions() {},
     restoreSessionAgentResult() {}, setSystemMessage: error => assert.fail(error),
   });
   await context.createAgentSession();
@@ -159,7 +158,7 @@ test("chat can submit without a portfolio, while position, candidate, portfolio 
   context.state.analysisScope = "chat";
   context.state.codexAvailable = false;
   await submit();
-  assert.match(notices.at(-1), /只读隔离尚未就绪/);
+  assert.match(notices.at(-1), /暂时无法发送/);
   context.state.codexAvailable = true;
   context.elements.agentInput.value = "  ";
   await submit();
@@ -210,7 +209,7 @@ test("new views default to chat without a portfolio and saved per-session scopes
   assert.equal(context.elements.agentInput.value, "保留原问题");
   assert.equal(context.ensureSessionView("first"), view);
   context.state.portfolio = { positions: [] };
-  assert.equal(context.ensureSessionView("second").scope, "position");
+  assert.equal(context.ensureSessionView("second").scope, "chat");
 });
 
 test("restricted suggestions cannot advertise external apps or MCP as available", () => {

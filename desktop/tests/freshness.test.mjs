@@ -167,7 +167,7 @@ test("desktop gates Agent fallback and plan saving on the freshness contract", a
   const main = await readFile(new URL("../main.mjs", import.meta.url), "utf8");
 
   assert.match(main, /let analysisPortfolio = requestedPortfolio \? withPortfolioFreshness\(requestedPortfolio\) : null/);
-  assert.match(main, /!\["review", "chat"\]\.includes\(scope\) && !multiBrokerAnalysis && !analysisPortfolio\.freshness\.freshForSizing/);
+  assert.match(main, /!\["review", "chat"\]\.includes\(scope\) && !overview && !multiBrokerAnalysis && !analysisPortfolio\.freshness\.freshForSizing/);
   assert.match(
     main,
     /refreshOutcome\.error[\s\S]{0,500}forceState:\s*"stale"[\s\S]{0,900}refreshOutcome\.timedOut[\s\S]{0,500}forceState:\s*"stale"/,

@@ -28,10 +28,40 @@ export function buildSystemHealthSnapshot({ now = new Date(), version = null, st
     capacitySection(capacities, portfolioSnapshots),
     versionSection(version, codex),
   ];
+  const overview = systemOverview(sections, codex);
   return {
-    schemaVersion: 1, generatedAt, status: aggregateState(sections.map((item) => item.state)),
+    schemaVersion: 1, generatedAt, status: overview.status, overview,
     sections, capabilities: capabilityMatrix({ longbridge, brokers, now: Date.parse(generatedAt) }),
   };
+}
+
+function systemOverview(sections, codex) {
+  const ready = codex?.ready === true && codex?.readOnlyGuardReady === true
+    && codex?.readOnlyGuard?.ready !== false && codex?.researchMode?.available !== false
+    && codex?.network?.status !== "failed" && (!codex?.chatReadiness || codex.chatReadiness.state === "ready");
+  const storage = sections.find(item => item.id === "storage");
+  const storageFault = storage.cards.some(item => ["degraded", "unavailable"].includes(item.state));
+  const securityFault = ["policy_not_enforced", "session_configuration_missing"].includes(codex?.readOnlyGuardDiagnostic?.code);
+  if (storageFault || securityFault) return {
+    kind: "fault", status: storage.cards.some(item => item.state === "unavailable") || securityFault ? "unavailable" : "degraded",
+    title: storageFault ? "本机保存需要处理" : "安全检查未通过",
+    summary: storageFault ? "部分资料尚不能确认保存，请查看本机存储详情。" : "当前对话已暂停发送，请先处理安全检查。", chatAvailable: ready && !securityFault,
+  };
+  if (ready) {
+    const partial = sections.some(item => item.id !== "version" && item.cards.some(card => ["degraded", "unavailable"].includes(card.state)));
+    return { kind: partial ? "partial" : "ready", status: partial ? "degraded" : "healthy", title: "可以交流",
+      summary: partial ? "可以继续交流；部分数据或服务需要单独处理。" : "当前对话可以使用。各项数据与保存状态见下方。", chatAvailable: true };
+  }
+  if (codex?.chatReadiness?.state === "preparing" || codex?.readOnlyGuardDiagnostic?.state === "checking"
+    || codex?.available === true && codex?.ready !== true && !["blocked", "unavailable"].includes(codex?.chatReadiness?.state)
+      && codex?.network?.status !== "failed") return {
+    kind: "preparing", status: "running", title: "正在准备交流", summary: "正在连接当前对话，可以先输入问题。", chatAvailable: false,
+  };
+  if (codex?.available === false || codex?.network?.status === "failed" || codex?.chatReadiness?.state === "blocked" || codex?.chatReadiness?.state === "unavailable"
+    || codex?.ready === true && codex?.readOnlyGuardReady !== true) return {
+    kind: "blocked", status: "degraded", title: "当前对话暂时无法发送", summary: "连接检查尚未通过；已有资料仍可查看，具体原因见交流服务详情。", chatAvailable: false,
+  };
+  return { kind: "unknown", status: "unknown", title: "尚待确认", summary: "尚未取得当前对话的使用状态。各项连接与保存状态分别列示。", chatAvailable: false };
 }
 
 function storageSection(storage) {

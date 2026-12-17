@@ -39,6 +39,7 @@ export class PortfolioService {
     marketHistoryStore = null,
     marketSeriesStore = null,
     baseCurrency = "USD",
+    refreshTimeoutMs = 45_000,
     clock = () => Date.now(),
   }) {
     this.longbridge = longbridge;
@@ -54,6 +55,10 @@ export class PortfolioService {
     this.marketSeriesStore = marketSeriesStore
       ?? createDefaultMarketSeriesStore(store, longbridge?.endpoint);
     this.refreshing = null;
+    if (!Number.isSafeInteger(refreshTimeoutMs) || refreshTimeoutMs <= 0 || refreshTimeoutMs > 2_147_483_647) {
+      throw new TypeError("Invalid portfolio refresh timeout.");
+    }
+    this.refreshTimeoutMs = refreshTimeoutMs;
     this.candleCache = new Map();
     this.candleLoads = new Map();
     this.marketSeriesCache = new Map();
@@ -78,33 +83,50 @@ export class PortfolioService {
   async refresh({ commitGuard = null } = {}) {
     assertPortfolioCommitGuard(commitGuard);
     if (this.refreshing) return this.refreshing;
-    this.refreshing = this.#refresh({ commitGuard }).finally(() => {
-      this.refreshing = null;
+    // SDK deadlines apply to individual calls only. Also bound the shared
+    // refresh, including transport setup, and fence replies after timeout.
+    const controller = new AbortController();
+    const { signal } = controller;
+    const canCommit = () => !signal.aborted && portfolioCommitAllowed(commitGuard);
+    let timer;
+    const deadline = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        const error = Object.assign(new Error("长桥持仓同步超时，请稍后刷新。"), { code: "LONGBRIDGE_REFRESH_TIMEOUT" });
+        reject(error);
+        controller.abort(error);
+      }, this.refreshTimeoutMs);
     });
-    return this.refreshing;
+    const operation = this.#refresh({ commitGuard: canCommit, signal });
+    const shared = Promise.race([operation, deadline]).finally(() => {
+      clearTimeout(timer);
+      if (this.refreshing === shared) this.refreshing = null;
+    });
+    this.refreshing = shared;
+    return shared;
   }
 
-  async #refresh({ commitGuard = null } = {}) {
+  async #refresh({ commitGuard, signal }) {
     this.#publishRefreshStatus({
       state: "syncing",
       phase: "positions",
       message: "正在读取长桥真实持仓（请求会自动超时）",
     }, commitGuard);
-    const positionsPromise = this.longbridge.call("stock_positions", {});
+    const positionsPromise = this.longbridge.call("stock_positions", {}, { signal });
     // Ask Longbridge for the account headline directly in the cockpit base
     // currency.  Calling without a currency returns the broker's display
     // currency (often HKD); converting that aggregate again is both needless
     // and vulnerable to provider-specific FX direction conventions.
     const balancesPromise = this.longbridge.call("account_balance", {
       currency: this.baseCurrency,
-    });
-    const fxPromise = fetchExchangeRates(this.longbridge, this.referenceFxProvider);
+    }, { signal });
+    const fxPromise = fetchExchangeRates(this.longbridge, this.referenceFxProvider, signal);
     // These requests intentionally overlap the position call. Attach rejection
     // observers immediately so a fatal position failure cannot leave a sibling
     // request as an unhandled rejection after refresh() has already returned.
     void balancesPromise.catch(() => {});
     void fxPromise.catch(() => {});
     const positions = await positionsPromise;
+    assertPortfolioCommitAllowed(commitGuard);
     const { equitySymbols, optionSymbols } = flattenSymbolsByType(positions);
     this.#publishRefreshStatus({
       state: "syncing",
@@ -114,9 +136,10 @@ export class PortfolioService {
     const [balancePayload, fxResult, equityQuotes, optionQuotes] = await Promise.all([
       balancesPromise,
       fxPromise,
-      fetchQuotes(this.longbridge, "quote", equitySymbols),
-      fetchQuotes(this.longbridge, "option_quote", optionSymbols),
+      fetchQuotes(this.longbridge, "quote", equitySymbols, signal),
+      fetchQuotes(this.longbridge, "option_quote", optionSymbols, signal),
     ]);
+    assertPortfolioCommitAllowed(commitGuard);
     const balances = selectRequestedCurrencyBalances(balancePayload, this.baseCurrency);
 
     let accountScopeIdentity;
@@ -1030,9 +1053,9 @@ function nonNegativeNumber(value, fallback) {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
 }
 
-async function fetchExchangeRates(longbridge, referenceFxProvider) {
+async function fetchExchangeRates(longbridge, referenceFxProvider, signal) {
   try {
-    const raw = await longbridge.call("exchange_rate", {});
+    const raw = await longbridge.call("exchange_rate", {}, { signal });
     return {
       data: canonicalizeLongbridgeExchangeRates(raw),
       status: "live",
@@ -1046,6 +1069,7 @@ async function fetchExchangeRates(longbridge, referenceFxProvider) {
     };
   } catch (error) {
     if (isFatalSourceError(error)) throw error;
+    signal?.throwIfAborted();
     const longbridgeWarning = sourceError("exchange_rate", error);
     try {
       const reference = await referenceFxProvider.latest();
@@ -1153,9 +1177,12 @@ export function canonicalizeReferenceExchangeRates(payload) {
 function selectRequestedCurrencyBalances(payload, requestedCurrency) {
   const balances = Array.isArray(payload)
     ? payload
-    : payload?.balances ?? payload?.list ?? [];
-  if (!Array.isArray(balances) || !balances.length) {
-    throw new Error("Longbridge account_balance returned no account records.");
+    : payload?.balances ?? payload?.list;
+  if (!Array.isArray(balances)) {
+    throw Object.assign(new Error("长桥账户余额格式无法识别，持仓未更新。"), { code: "LONGBRIDGE_BALANCE_FORMAT" });
+  }
+  if (!balances.length) {
+    throw Object.assign(new Error("长桥未返回账户余额记录，持仓未更新。请检查账户可用状态和查询权限。"), { code: "LONGBRIDGE_BALANCE_EMPTY" });
   }
   const requested = currencyCode(requestedCurrency);
   const matching = balances.filter(
@@ -1265,13 +1292,13 @@ function plausibleHkdPerUsd(value) {
   return Number.isFinite(value) && value >= 6 && value <= 9;
 }
 
-async function fetchQuotes(longbridge, tool, symbols) {
+async function fetchQuotes(longbridge, tool, symbols, signal) {
   if (!symbols.length) return { quotes: [], errors: [] };
   const batches = chunk(symbols, QUOTE_BATCH_SIZE);
   const settled = await Promise.all(
     batches.map(async (batch) => {
       try {
-        const payload = await longbridge.call(tool, { symbols: batch });
+        const payload = await longbridge.call(tool, { symbols: batch }, { signal });
         const quotes = flattenQuotes(payload);
         const returnedSymbols = new Set(quotes.map((quote) => quote?.symbol));
         return {

@@ -32,12 +32,12 @@ test("desktop wires one encrypted Tier-A radar path into UI, EOD capture, and po
   assert.match(main, /inspectPersistedAccountScope\(value\?\.accountScopeIdentity\)/);
   assert.match(main, /已阻止技术雷达写入已验证账户历史/);
 
-  assert.match(main, /scope === "portfolio"[\s\S]{0,220}technicalRadarForPortfolioAnalysis\(analysisPortfolio, agentPortfolioScopeId\)/);
+  assert.match(main, /scope === "portfolio"[\s\S]{0,220}technicalRadarForPortfolioAnalysis\(analysisPortfolio\)/);
   assert.match(main, /buildAnalysisEvidence\(\{[\s\S]{0,260}technicalRadar,/);
   assert.doesNotMatch(main, /submit_order|replace_order|cancel_order/);
 });
 
-test("portfolio evidence reads the send-time scope directly and retains raw radar identity", async () => {
+test("portfolio radar reads only a Longbridge leg present in the requested snapshot", async () => {
   const main = await readFile(mainUrl, "utf8");
   const helper = main.slice(main.indexOf("async function technicalRadarForPortfolioAnalysis("),
     main.indexOf("async function technicalRadarUiSnapshot("));
@@ -50,18 +50,27 @@ test("portfolio evidence reads the send-time scope directly and retains raw rada
   for (const input of [
     { brokerScope: "longbridge", accountScopeIdentity: { scopeId: "sent-longbridge" } },
     { brokerScope: "all", brokerAccounts: [{ broker: "longbridge", scopeId: "sent-longbridge" }] },
+    { brokerScope: "all", brokerAccounts: [{ broker: "longbridge", scopeId: "sent-longbridge" }, { broker: "ibkr", scopeId: "B" }] },
   ]) {
-    const batch = await context.technicalRadarForPortfolioAnalysis(input, "later-visible-account");
+    const batch = await context.technicalRadarForPortfolioAnalysis(input);
     assert.equal(batch.accountScopeId, "sent-longbridge");
     assert.equal(batch.batchId, "fixture-batch");
   }
   for (const input of [
     { brokerScope: "ibkr", accountScopeIdentity: { scopeId: "ibkr-scope" } },
-    { brokerScope: "all", brokerAccounts: [{ broker: "longbridge", scopeId: "A" }, { broker: "ibkr", scopeId: "B" }] },
+    { brokerScope: "ibkr", brokerAccounts: [{ broker: "longbridge", scopeId: "sent-longbridge" }] },
+    { brokerScope: "all", brokerAccounts: [{ broker: "ibkr", scopeId: "B" }] },
+    { brokerScope: "all", missingBrokers: ["longbridge"], brokerAccounts: [{ broker: "longbridge", scopeId: "A" }] },
+    { brokerScope: "all", brokerAccounts: [{ broker: "longbridge", scopeId: null }, { broker: "ibkr", scopeId: "B" }] },
+    { brokerScope: "longbridge", accountScopeIdentity: { status: "unverified", scopeId: null } },
+    { brokerScope: "longbridge", accountScopeIdentity: { scopeId: "A" }, brokerAccounts: [{ broker: "longbridge", scopeId: "B" }] },
+    { brokerScope: "longbridge", brokerAccounts: [{ broker: "longbridge", scopeId: "A" }, { broker: "longbridge", scopeId: "B" }] },
   ]) {
-    const batch = await context.technicalRadarForPortfolioAnalysis(input, "captured-reference-scope");
-    assert.equal(batch.accountScopeId, "captured-reference-scope");
+    assert.equal(await context.technicalRadarForPortfolioAnalysis(input), null);
   }
-  assert.deepEqual(reads, ["sent-longbridge", "sent-longbridge", "captured-reference-scope", "captured-reference-scope"]);
-  assert.equal(await context.technicalRadarForPortfolioAnalysis({ brokerScope: "ibkr" }, null), null);
+  assert.deepEqual(reads, ["sent-longbridge", "sent-longbridge", "sent-longbridge"]);
+  context.technicalRadarStore.latest = async () => ({ accountScopeId: "other-account", items: [] });
+  assert.equal(await context.technicalRadarForPortfolioAnalysis({
+    brokerScope: "longbridge", accountScopeIdentity: { scopeId: "sent-longbridge" },
+  }), null);
 });

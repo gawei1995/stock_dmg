@@ -81,7 +81,7 @@ export async function readAppPackage(desktopRoot) {
 
 export function createReleaseManifest({ appPackage, fingerprint, git, codex, environment, steps, artifacts, packaged, target, createdAt = new Date().toISOString() }) {
   if (!steps.length || steps.some((step) => step.status !== "passed")) throw new Error("A release manifest requires every gate to pass.");
-  for (const name of ["dependency-tree", "dependency-security", "unit-tests", "source-ibkr-ui", "source-radar-ui", "source-review-ui", "source-health-ui", "source-research-ui", "package", "packaged-dependencies-and-content", "packaged-source-and-skill-hash-match", "packaged-ibkr-ui", "packaged-radar-ui", "packaged-review-ui", "packaged-health-ui", "packaged-research-ui", "artifact-integrity", "source-unchanged-during-verification"]) {
+  for (const name of ["dependency-tree", "dependency-security", "unit-tests", "source-ibkr-ui", "source-radar-ui", "source-review-ui", "source-health-ui", "source-research-ui", "source-overview-ui", "package", "packaged-dependencies-and-content", "packaged-source-and-skill-hash-match", "packaged-ibkr-ui", "packaged-radar-ui", "packaged-review-ui", "packaged-health-ui", "packaged-research-ui", "packaged-overview-ui", "artifact-integrity", "source-unchanged-during-verification"]) {
     if (!steps.some((step) => step.name === name)) throw new Error(`A required release gate is missing: ${name}`);
   }
   assertCleanProductionAudit(steps.find((step) => step.name === "dependency-security").audit, fingerprint.dependencyLock.sha256);

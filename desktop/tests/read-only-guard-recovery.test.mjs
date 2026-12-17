@@ -52,7 +52,9 @@ test("explicit read-only recheck refreshes a missing proof even while inventory 
 
 test("read-only recheck recovers a failed per-thread catalog without replacing the conversation", async (t) => {
   const { service, rpc } = await recoveryFixture(t, { verificationError: true });
-  await service.prepare();
+  // Explicit full mode exercises repair of this exact conversation; the new
+  // automatic empty-thread fallback is covered separately.
+  await service.prepare({ toolMode: "full" });
   await service.refreshInventory();
   const threadId = service.threadId;
   assert.equal(service.status().readOnlyGuardReady, false);

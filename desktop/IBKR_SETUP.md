@@ -1,6 +1,6 @@
 # IBKR 持仓与期权信息接入
 
-2026-10-07：TWS 10.50 适配已进入待发布源码；没有为此单独升版、打包或替换已安装驾驶舱。下述自动查找新版应用与新账本字段兼容需下一批构建后进入安装版。
+TWS 10.50 的应用发现与账本字段兼容已随 0.24.10 纳入构建。0.24.16 安装态另行验证了 IBKR 持仓刷新、TWS 盘面和一轮联合分析。见 [0.24.16 安装态记录](audits/acceptance/p0-installed-2026-12-17/result.json)。
 
 ## 界面
 
@@ -12,7 +12,7 @@
 
 ## 首次连接
 
-1. 复用已安装的 **Trader Workstation 10.50**，启动并登录，不需要额外安装网页网关。待发布源码在用户与系统 Applications 标准目录查找完整 TWS 应用，优先已识别的最高数字版本；通用未标版本安装作为后备，忽略卸载器和残留目录，不再固定 10.30 路径。
+1. 启动并登录已安装的 Trader Workstation。驾驶舱会在用户与系统的“应用程序”目录查找完整 TWS 应用，优先选择能识别的最高版本，未标版本的标准安装可作后备。使用此方式无需网页网关。
 2. TWS「全局配置 → API → 设置」中启用 Socket 客户端、保留只读 API，限制本机连接。实盘常用 7496、模拟盘 7497；IB Gateway 常用 4001/4002，以你的实际配置为准。[官方配置说明](https://www.interactivebrokers.com/campus/trading-lessons/installing-configuring-tws-for-the-api/)
 3. 驾驶舱左栏展开「IBKR 连接设置」，选择 Trader Workstation，核对端口，点击「检查连接」，确认账户后点击「保存并同步」。应用不接收用户名、密码或验证码。
 4. 如果需要备用接法，可选择 Client Portal 网页网关。自行按[官方说明](https://www.interactivebrokers.com/docs/web-api/getting-started)启动网关并在其页面登录；网关官方默认端口 5000 可能被 macOS 占用，界面提供 5001 备选，但不会擅自改网关配置。仅在确认本机网关身份后允许该端口的自签名证书。

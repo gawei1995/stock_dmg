@@ -213,3 +213,70 @@ test("research is a native review tab with keyboard navigation and no heavy revi
   assert.doesNotMatch(source, /innerHTML|insertAdjacentHTML|fetch\(/);
   assert.match(source, /检查日期是待办记录，不会后台自动运行 Agent/);
 });
+
+test("holding navigation protects a different pending note, matches only the selected symbol and never invents IBKR cycles", async () => {
+  const fixture = boot({
+    revision: 5, accountScopeId: "current",
+    theses: [thesis("a"), thesis("b", { symbol: "TEST.HK" })],
+    reviewCycles: [{ id: "lb", title: "不应出现在 IBKR", symbols: ["TEST.US"] }],
+  });
+  await fixture.activate();
+  const open = symbol => fixture.emit("cockpit:research-opened", { symbol, broker: "ibkr", focus: "symbol" });
+  await open("ONE.US");
+  assert.equal(fixture.elements["research-create-symbol"].value, "ONE.US");
+  await open("TWO.US");
+  assert.equal(fixture.elements["research-create-symbol"].value, "TWO.US", "untouched prefill follows navigation");
+  fixture.elements["research-create-view"].value = "未提交判断";
+  await open("TEST.US");
+  assert.equal(fixture.elements["research-create-symbol"].value, "TWO.US");
+  assert.equal(fixture.elements["research-create-view"].value, "未提交判断");
+  assert.match(fixture.elements["research-notice"].textContent, /其他未保存/);
+  assert.match(fixture.elements["research-detail"].textContent, /IBKR 历史订单尚未接入/);
+  assert.doesNotMatch(fixture.elements["research-detail"].textContent, /不应出现在 IBKR|确认关联/);
+  assert.equal(fixture.elements["research-list"].querySelectorAll("button").length, 1);
+  assert.ok(fixture.requests.every(([name]) => name === "snapshot"));
+});
+
+test("an observation draft cannot silently migrate to a new version after refresh", async () => {
+  const fixture = boot();
+  await fixture.activate();
+  await fixture.open();
+  const root = fixture.elements["research-detail"];
+  await input(root, "观察内容 / 感悟", "原判断的反证");
+  await input(root, "检查安排", "complete");
+  const updated = thesis("a", { revision: 2, versions: [
+    ...thesis().versions, { version: 2, recordedAt: "2026-10-23T00:00:00Z", fields: { myView: "方向逆转" } },
+  ] });
+  fixture.setSnapshot({ revision: 2, theses: [updated], reviewCycles: [] });
+  await fixture.elements["research-refresh"].emit("click");
+  assert.match(root.textContent, /草稿基于 v1/);
+  assert.equal(button(root, "保存观察").disabled, true);
+  await submitByButton(root, "保存观察");
+  assert.equal(fixture.requests.filter(([name]) => name === "addObservation").length, 0);
+  await button(root, "已核对，按当前版本继续编辑").emit("click");
+  assert.equal(field(root, "观察内容 / 感悟").value, "原判断的反证");
+  assert.equal(field(root, "检查安排").value, "keep", "stale date instructions must be re-chosen");
+  await input(root, "检查安排", "schedule");
+  await input(root, "下次检查", "2027-01-25");
+  await submitByButton(root, "保存观察");
+  const saved = fixture.requests.find(([name]) => name === "addObservation");
+  assert.deepEqual(saved[1], {
+    id: "a", expectedRevision: 2, status: "pending", note: "原判断的反证", nextReviewAt: "2027-01-25T00:00:00.000Z",
+  });
+});
+
+test("a slow save cannot reclaim focus after the user selects another research record", async () => {
+  const rows = [thesis("a"), thesis("b")];
+  const { promise, resolve } = Promise.withResolvers();
+  const fixture = boot({ revision: 2, theses: rows, reviewCycles: [] }, { create: async () => promise });
+  await fixture.activate();
+  fixture.elements["research-create-view"].value = "晚返回的记录";
+  const saving = fixture.elements["research-create-form"].emit("submit");
+  await fixture.open(1);
+  const newItem = thesis("new");
+  resolve({ thesis: newItem, snapshot: { revision: 3, theses: [newItem, ...rows], reviewCycles: [] } });
+  await saving;
+  assert.match(fixture.elements["research-detail"].textContent, /研究 b/);
+  assert.doesNotMatch(fixture.elements["research-detail"].textContent, /研究 new/);
+  assert.match(fixture.elements["research-list"].textContent, /研究 new/);
+});

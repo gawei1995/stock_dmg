@@ -7,6 +7,13 @@ const listen = (channel, callback) => {
   return () => ipcRenderer.removeListener(channel, listener);
 };
 
+// Keep the native TradingView surface mounted behind the selected panel.
+// A return from review must restore the panel even across async navigation.
+let panel = "cockpit";
+let workspace = "cockpit";
+function displayWorkspace() {
+  return ipcRenderer.invoke("workspace:set-mode", { mode: workspace === "review" ? "review" : panel });
+}
 contextBridge.exposeInMainWorld("cockpit", {
   getInitialState: () => ipcRenderer.invoke("cockpit:get-initial-state"),
   health: {
@@ -39,7 +46,20 @@ contextBridge.exposeInMainWorld("cockpit", {
   cancelAgent: (request) => ipcRenderer.invoke("agent:cancel", request),
   savePlan: (run) => ipcRenderer.invoke("agent:save-plan", run),
   workspace: {
-    setMode: (mode) => ipcRenderer.invoke("workspace:set-mode", { mode }),
+    setMode: (mode) => {
+      workspace = mode === "review" ? "review" : "cockpit";
+      return displayWorkspace();
+    },
+  },
+  overview: {
+    setPanel: (open) => {
+      panel = open ? "overview" : "cockpit";
+      return displayWorkspace();
+    },
+    read: () => ipcRenderer.invoke("overview:read"),
+    refresh: (provider) => ipcRenderer.invoke("overview:refresh", provider),
+    importCsv: (text) => ipcRenderer.invoke("overview:import", text),
+    onReset: (callback) => listen("cockpit:overview-reset", callback),
   },
   research: {
     snapshot: () => ipcRenderer.invoke("research:snapshot"),

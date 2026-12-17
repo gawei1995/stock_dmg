@@ -25,6 +25,7 @@ export function releasePlan({ target = "dir", architecture = process.arch } = {}
     { name: "source-review-ui", tool: "electron", args: ["tests/review-stability-ui-smoke.cjs"], timeoutMs: 60_000 },
     { name: "source-health-ui", tool: "electron", args: ["tests/health-ui-smoke.cjs"], timeoutMs: 60_000 },
     { name: "source-research-ui", tool: "electron", args: ["tests/research-ui-smoke.cjs"], timeoutMs: 60_000 },
+    { name: "source-overview-ui", tool: "electron", args: ["tests/overview-ui-smoke.cjs"], timeoutMs: 60_000 },
     { name: "package", tool: "builder", args: target === "mac" ? ["--mac", "dmg", "zip", `--${architecture}`] : ["--mac", "--dir", `--${architecture}`], timeoutMs: 20 * 60_000 },
     { name: "packaged-dependencies-and-content", tool: "electron-node", args: ["tests/release-packaged-smoke.cjs", "<built-app>", "<version>"], timeoutMs: 60_000 },
     { name: "packaged-ibkr-ui", tool: "electron", args: ["tests/ibkr-ui-smoke.cjs", "<packaged-renderer>"], timeoutMs: 60_000 },
@@ -32,6 +33,7 @@ export function releasePlan({ target = "dir", architecture = process.arch } = {}
     { name: "packaged-review-ui", tool: "electron", args: ["tests/review-stability-ui-smoke.cjs", "<packaged-renderer>"], timeoutMs: 60_000 },
     { name: "packaged-health-ui", tool: "electron", args: ["tests/health-ui-smoke.cjs", "<packaged-renderer>"], timeoutMs: 60_000 },
     { name: "packaged-research-ui", tool: "electron", args: ["tests/research-ui-smoke.cjs", "<packaged-renderer>"], timeoutMs: 60_000 },
+    { name: "packaged-overview-ui", tool: "electron", args: ["tests/overview-ui-smoke.cjs", "<packaged-renderer>"], timeoutMs: 60_000 },
   ];
 }
 

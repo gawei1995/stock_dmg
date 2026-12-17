@@ -8,7 +8,13 @@ if (process.type === "renderer") {
     getAgentCapabilities: () => electron.ipcRenderer.invoke("fixture:capabilities"),
     recheckAgentReadOnlyGuard: () => electron.ipcRenderer.invoke("fixture:guard-recheck"),
     setAgentNetworkPreferences: (request) => electron.ipcRenderer.invoke("fixture:network-save", request),
-    agentSessions: { list: async () => ({ sessions: [] }) },
+    agentSessions: {
+      list: () => electron.ipcRenderer.invoke("fixture:sessions"),
+      create: request => electron.ipcRenderer.invoke("fixture:session-create", request),
+      open: threadId => electron.ipcRenderer.invoke("fixture:session-open", threadId),
+      switch: threadId => electron.ipcRenderer.invoke("fixture:session-open", threadId),
+    },
+    runAgent: request => electron.ipcRenderer.invoke("fixture:run", request),
     workspace: { setMode: async () => ({ ok: true }) },
     technicalRadar: { snapshot: async () => ({ radar: {} }) },
     review: { snapshot: async () => ({ cases: [], cycles: [], tests: [], rules: [], reviews: [], portfolioSnapshots: {} }) },
@@ -58,12 +64,47 @@ if (process.type === "renderer") {
     let savedNetworkMode = "system", effectiveNetworkMode = "system", networkSaveFailure = false, delayNetworkSave = false, releaseNetworkSave = null;
     const networkSaves = [];
     const systemNetwork = { mode: "system", status: "ready", feature: "respect_system_proxy", stage: "under development", experimental: true, errorCode: null, message: "已为本应用的 Codex 进程启用非稳定的系统代理功能；实际连通性以请求结果为准。" };
-    const readyCapabilities = () => ({ available: true, ready: true, readOnlyGuardReady: true, skills: [], tools: [], apps: [], network: { ...systemNetwork } });
+    const { pathToFileURL } = require("node:url");
+    const { buildResearchEvidence } = await import(pathToFileURL(path.join(__dirname, "../src/engine/agent.mjs")).href);
+    let sessionSequence = 1, activeSessionId = "synthetic-chat-1";
+    const sessions = new Map([[activeSessionId, { id: activeSessionId, name: "隔离合成对话", runState: "idle" }]]);
+    const runCalls = [], results = new Map();
+    const sessionSnapshot = () => ({ sessions: [...sessions.values()], activeSessionId });
+    const readyCapabilities = () => ({ available: true, ready: true, readOnlyGuardReady: true, threadId: activeSessionId,
+      chatReadiness: { state: "ready", canQueue: false }, skills: [], tools: [], apps: [], network: { ...systemNetwork } });
     let capabilities = readyCapabilities();
     const networkPreferences = () => ({ mode: savedNetworkMode, effectiveMode: effectiveNetworkMode, requiresRestart: savedNetworkMode !== effectiveNetworkMode });
     const visibility = [], events = [];
-    electron.ipcMain.handle("fixture:initial", () => ({ portfolio: null, codex: structuredClone(capabilities), agentNetwork: networkPreferences(), longbridge: { connected: false }, storage: { encrypted: true, state: "healthy" } }));
+    electron.ipcMain.handle("fixture:initial", () => ({ portfolio: null, codex: structuredClone(capabilities), agentSessions: sessionSnapshot(), agentNetwork: networkPreferences(), longbridge: { connected: false }, storage: { encrypted: true, state: "healthy" } }));
     electron.ipcMain.handle("fixture:capabilities", () => structuredClone(capabilities));
+    electron.ipcMain.handle("fixture:sessions", sessionSnapshot);
+    electron.ipcMain.handle("fixture:session-open", (_event, threadId) => {
+      assert.ok(sessions.has(threadId), "Only this fixture's synthetic sessions may be opened");
+      activeSessionId = threadId;
+      return { ...sessionSnapshot(), session: sessions.get(threadId), transcript: [], lastAgentResult: results.get(threadId) ?? null };
+    });
+    electron.ipcMain.handle("fixture:session-create", (_event, request) => {
+      activeSessionId = `synthetic-chat-${++sessionSequence}`;
+      const session = { id: activeSessionId, name: request.name ?? "新对话", runState: "idle" };
+      sessions.set(activeSessionId, session);
+      capabilities = readyCapabilities();
+      return { ...sessionSnapshot(), session };
+    });
+    electron.ipcMain.handle("fixture:run", (_event, request) => {
+      assert.equal(request.scope, "chat");
+      assert.ok(sessions.has(request.threadId));
+      assert.equal(request.threadId, activeSessionId, "A queued message must target the exact active synthetic thread");
+      assert.equal(capabilities.readOnlyGuardReady, true, "No unverified preparation may reach a turn");
+      runCalls.push(structuredClone(request));
+      const run = buildResearchEvidence({ task: request.task });
+      run.id = `synthetic-queued-run-${runCalls.length}`;
+      run.operationId = request.operationId;
+      run.status = "completed"; run.state = "SYNTHETIC_COMPLETED";
+      run.conclusion = { headline: "隔离队列已完成", body: "这条合成消息已在正确对话中交付；没有模型、券商或网络请求。", posture: "仅合成界面验收" };
+      run.modelAnalysis = { threadId: request.threadId, provider: "synthetic fixture", requestedSkills: [], toolEvents: [], resultDelivery: { complete: true, terminalStatus: "completed", historyStatus: "verified" } };
+      results.set(request.threadId, { threadId: request.threadId, operationId: request.operationId, run });
+      return run;
+    });
     let guardRechecks = 0;
     electron.ipcMain.handle("fixture:guard-recheck", async () => {
       guardRechecks++;
@@ -96,16 +137,105 @@ if (process.type === "renderer") {
     win.webContents.on("console-message", (event) => { if (event.level === "error") errors.push(event.message); });
     const js = (code) => win.webContents.executeJavaScript(code);
     const pause = (ms = 100) => new Promise((resolve) => setTimeout(resolve, ms));
+    const waitFor = async (predicate, message) => {
+      for (let index = 0; index < 100; index++) { if (await js(predicate)) return; await pause(30); }
+      throw new Error(`Timed out: ${message}`);
+    };
+    const publish = value => { capabilities = value; win.webContents.send("fixture:capabilities", structuredClone(value)); };
+    const preparing = () => ({ ...readyCapabilities(), readOnlyGuardReady: false,
+      chatReadiness: { state: "preparing", canQueue: true },
+      readOnlyGuardDiagnostic: { state: "checking", code: "checking", title: "合成准备中", message: "等待本次合成连接就绪。", tools: [] } });
+    const freshSession = async () => {
+      const expectedId = `synthetic-chat-${sessionSequence + 1}`;
+      await js(`document.querySelector('#new-agent-session').click()`);
+      await waitFor(`document.querySelector('#agent-session-select').value===${JSON.stringify(expectedId)}&&!document.querySelector('#new-agent-session').disabled`, "new synthetic session");
+      assert.equal(activeSessionId, expectedId);
+      return expectedId;
+    };
+    const queueText = async text => {
+      await js(`document.querySelector('#agent-input').value=${JSON.stringify(text)};document.querySelector('#agent-form').requestSubmit()`);
+      await waitFor(`document.querySelector('#agent-submit').textContent==='等待发送'`, "queued preparatory message");
+    };
     await win.loadFile(path.join(rendererDirectory, "index.html")); await pause();
+    await waitFor(`document.querySelector('#agent-session-select').value==='synthetic-chat-1'`, "initial synthetic session");
+
+    // Exercise real Chromium event wiring, with only IPC fixtures replacing
+    // external services. No direct calls into renderer functions are used.
+    publish(preparing()); await pause();
+    assert.equal(await js(`document.querySelector('#agent-input').disabled`), false);
+    assert.equal(await js(`document.querySelector('#agent-submit').disabled`), false);
+    await queueText("synthetic first queued question");
+    await js(`document.querySelector('#agent-form').requestSubmit()`); await pause();
+    assert.equal(runCalls.length, 0, "preparation and repeated submit must not start a turn");
+    const firstReady = readyCapabilities();
+    publish(firstReady); publish(firstReady);
+    await waitFor(`document.querySelector('#agent-thread').textContent.includes('隔离队列已完成')&&!document.querySelector('#agent-submit').disabled`, "one queued result");
+    assert.equal(runCalls.length, 1, "duplicate ready notifications dispatch exactly once");
+    assert.equal(runCalls[0].threadId, "synthetic-chat-1");
+    assert.equal(runCalls[0].task, "synthetic first queued question");
+
+    await freshSession(); publish(preparing()); await pause();
+    await queueText("synthetic cancelled queued question");
+    await js(`document.querySelector('#agent-cancel').click()`); await pause();
+    assert.equal(await js(`document.querySelector('#agent-input').value`), "synthetic cancelled queued question");
+    publish(readyCapabilities()); await pause();
+    assert.equal(runCalls.length, 1, "cancelling a queued question prevents later ready from sending it");
+
+    await freshSession(); publish(preparing()); await pause();
+    await queueText("synthetic blocked queued question");
+    publish({ ...readyCapabilities(), readOnlyGuardReady: false, chatReadiness: { state: "blocked", canQueue: false },
+      readOnlyGuardDiagnostic: { state: "failed", code: "inventory_timeout", title: "合成连接未完成", message: "仅合成阻断，不启动任务。", tools: [] } });
+    await pause();
+    assert.equal(await js(`document.querySelector('#agent-input').value`), "synthetic blocked queued question");
+    assert.equal(await js(`document.querySelector('#agent-submit').disabled`), true);
+    assert.equal(runCalls.length, 1, "terminal blocked preparation does not dispatch");
+    publish(readyCapabilities()); await pause();
+    assert.equal(runCalls.length, 1, "a later recovery cannot silently replay a failed queue");
+
+    const replacedId = await freshSession();
+    // Startup can expose a freshly created full thread before its one guard
+    // preparation finishes. Unlike an already-settled createSession response,
+    // this is a live startup intent eligible for one automatic replacement.
+    capabilities = preparing();
+    await win.loadFile(path.join(rendererDirectory, "index.html"));
+    await waitFor(`document.querySelector('#agent-session-select').value===${JSON.stringify(replacedId)}&&!document.querySelector('#agent-submit').disabled&&!document.querySelector('#new-agent-session').disabled`, "live startup preparation");
+    await queueText("synthetic replacement queued question");
+    activeSessionId = "synthetic-safe-replacement";
+    sessions.set(activeSessionId, { id: activeSessionId, name: "合成安全替代对话", runState: "idle" });
+    const replacementReady = { ...readyCapabilities(), researchMode: { kind: "restricted", available: true, recoveryAction: "new_full_session" },
+      chatReadiness: { state: "ready", canQueue: false, replacement: { previousThreadId: replacedId, threadId: activeSessionId, reason: "tools_unavailable" } } };
+    publish(replacementReady); publish(replacementReady);
+    await waitFor(`document.querySelector('#agent-session-select').value==='synthetic-safe-replacement'&&!document.querySelector('#agent-submit').disabled`, "exact synthetic replacement");
+    assert.equal(runCalls.length, 2);
+    assert.equal(runCalls[1].threadId, "synthetic-safe-replacement");
+    assert.equal(runCalls[1].task, "synthetic replacement queued question");
+    assert.ok(await js(`[...document.querySelector('#agent-session-select').options].some(item=>item.value===${JSON.stringify(replacedId)})`), "the replaced empty thread is retained");
+    assert.equal(await js(`document.querySelector('#agent-availability').hidden`), true, "a verified basic conversation has no persistent mode warning");
+    await js(`document.querySelector('#agent-session-select').value=${JSON.stringify(replacedId)};document.querySelector('#agent-session-select').dispatchEvent(new Event('change',{bubbles:true}))`);
+    await waitFor(`document.querySelector('#agent-session-select').value===${JSON.stringify(replacedId)}&&!document.querySelector('#new-agent-session').disabled`, "explicit return to original empty thread");
+    assert.equal(activeSessionId, replacedId);
+    publish(preparing()); await pause();
+    await queueText("synthetic new question for original thread");
+    publish(replacementReady); publish(replacementReady); await pause();
+    assert.equal(await js(`document.querySelector('#agent-session-select').value`), replacedId, "a stale replacement cannot override explicit selection");
+    assert.equal(await js(`document.querySelector('#agent-submit').textContent`), "等待发送", "the new queue must stay with its chosen original thread");
+    assert.equal(runCalls.length, 2, "stale replacement notifications must not retarget or dispatch the new question");
+    await js(`document.querySelector('#agent-cancel').click()`); await pause();
+    assert.equal(await js(`document.querySelector('#agent-input').value`), "synthetic new question for original thread");
+    publish(readyCapabilities()); await pause();
+    assert.equal(runCalls.length, 2);
+    // Leave all following settings/status cases in an ordinary ready thread.
+    await freshSession(); publish(readyCapabilities()); await pause();
     assert.equal(await js(`document.querySelector('#agent-network-settings').hidden`), false);
     assert.equal(await js(`document.querySelector('#agent-network-settings').open`), false, "network settings start collapsed");
     assert.equal(await js(`document.querySelector('#agent-network-mode').value`), "system");
     assert.equal(networkSaves.length, 0, "loading settings must not save or change the route");
-    await js(`document.querySelector('#agent-network-settings summary').click();for(let index=0;index<6;index++)document.querySelector('#agent-resizer').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`); await pause();
+    await js(`document.querySelector('#system-health-open').click()`); await pause();
+    await js(`document.querySelector('#system-health-tools').open=true;document.querySelector('#agent-network-settings summary').click();for(let index=0;index<6;index++)document.querySelector('#agent-resizer').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`); await pause();
     assert.equal(await js(`document.querySelector('#agent-network-settings').open`), true);
     assert.equal(await js(`document.querySelector('#agent-resizer').getAttribute('aria-valuenow')`), "320");
     for (const selector of ["#agent-network-settings", "#agent-network-form", ".agent-network-controls"]) {
-      assert.equal(await js(`(()=>{const element=document.querySelector(${JSON.stringify(selector)});return element.scrollWidth<=element.clientWidth})()`), true, `${selector} fits the 320px Agent pane`);
+      assert.equal(await js(`(()=>{const element=document.querySelector(${JSON.stringify(selector)});return element.scrollWidth<=element.clientWidth})()`), true, `${selector} fits the system-status settings panel`);
     }
     const tvWidth = await js(`document.querySelector('#tv-surface').getBoundingClientRect().width`);
     await js(`document.querySelector('#agent-network-mode').value='inherit';document.querySelector('#agent-network-mode').dispatchEvent(new Event('change',{bubbles:true}))`);
@@ -137,15 +267,17 @@ if (process.type === "renderer") {
     assert.equal(await js(`document.querySelector('#agent-network-feedback').hidden`), true);
     assert.equal(networkSaves.length, 3);
     assert.equal(await js(`document.querySelector('#tv-surface').getBoundingClientRect().width`), tvWidth, "editing network settings does not resize TradingView");
+    await js(`document.querySelector('#system-health-close').click()`); await pause();
     capabilities = { ...readyCapabilities(), readOnlyGuardReady: false, network: { ...systemNetwork, status: "failed", errorCode: "unsupported", message: "本机 Codex 不支持所选系统代理功能；未启动分析，也未静默切换为直连。" } };
     win.webContents.send("fixture:capabilities", capabilities); await pause();
     assert.equal(await js(`document.querySelector('#agent-availability').hidden`), false);
-    assert.match(await js(`document.querySelector('#agent-availability').textContent`), /券商写工具只读隔离尚未通过/);
-    assert.match(await js(`document.querySelector('#agent-availability').textContent`), /网络配置需检查.*不支持所选系统代理功能/);
+    assert.match(await js(`document.querySelector('#agent-availability').textContent`), /当前对话暂时无法发送/);
+    assert.doesNotMatch(await js(`document.querySelector('#agent-availability').textContent`), /MCP|GUARD|代理功能/);
+    assert.match(await js(`document.querySelector('#agent-diagnostic-detail').textContent`), /不支持所选系统代理功能/);
     assert.match(await js(`document.querySelector('#agent-network-runtime').textContent`), /不支持所选系统代理功能/);
     assert.equal(await js(`document.querySelector('#agent-availability').getAttribute('role')`), "status");
     assert.equal(await js(`document.querySelector('#agent-submit').disabled`), true);
-    assert.equal(await js(`document.querySelector('#codex-badge').textContent`), "CODEX GUARD");
+    assert.equal(await js(`document.querySelector('#codex-badge').textContent`), "暂时无法发送");
     assert.equal(await js(`document.querySelector('#agent-availability').scrollWidth<=document.querySelector('#agent-availability').clientWidth`), true, "guard explanation wraps inside the agent pane");
     fs.writeFileSync(path.join(output, "agent-readonly-guard.png"), (await win.webContents.capturePage()).toPNG());
     capabilities = { ...readyCapabilities(), readOnlyGuardReady: false, readOnlyGuardDiagnostic: {
@@ -154,32 +286,37 @@ if (process.type === "renderer") {
       action: "new_session", tools: [{ server: "broker_data", tool: "submit_order" }],
     } };
     win.webContents.send("fixture:capabilities", capabilities); await pause();
-    assert.match(await js(`document.querySelector('#agent-availability').textContent`), /broker_data\/submit_order/);
+    assert.doesNotMatch(await js(`document.querySelector('#agent-availability').textContent`), /broker_data|submit_order/);
+    await js(`document.querySelector('#system-health-open').click();document.querySelector('#system-health-tools').open=true`); await pause();
+    assert.match(await js(`document.querySelector('#agent-diagnostic-detail').textContent`), /broker_data\/submit_order/);
     assert.equal(await js(`document.querySelector('#agent-guard-new-session').hidden`), false);
-    assert.equal(await js(`document.querySelector('#agent-guard-actions').scrollWidth<=document.querySelector('#agent-guard-actions').clientWidth`), true, "repair controls fit the narrow pane");
+    assert.equal(await js(`document.querySelector('#agent-guard-actions').scrollWidth<=document.querySelector('#agent-guard-actions').clientWidth`), true, "repair controls fit the system-status panel");
     await js(`document.querySelector('#agent-guard-recheck').click()`); await pause();
     assert.equal(guardRechecks, 1);
     assert.equal(await js(`document.querySelector('#agent-guard-actions').hidden`), true);
-    assert.equal(await js(`document.querySelector('#codex-badge').textContent`), "CODEX READY");
+    assert.equal(await js(`document.querySelector('#codex-badge').textContent`), "可以交流");
     capabilities = readyCapabilities();
     win.webContents.send("fixture:capabilities", capabilities); await pause();
     assert.equal(await js(`document.querySelector('#agent-availability').hidden`), true);
-    assert.equal(await js(`document.querySelector('#codex-badge').textContent`), "CODEX READY");
-    await js(`document.querySelector('#agent-network-settings summary').click();document.querySelector('#agent-resizer').dispatchEvent(new KeyboardEvent('keydown',{key:'Home',bubbles:true}))`); await pause();
+    assert.equal(await js(`document.querySelector('#codex-badge').textContent`), "可以交流");
+    await js(`document.querySelector('#system-health-tools').open=false;document.querySelector('#system-health-close').click();document.querySelector('#agent-resizer').dispatchEvent(new KeyboardEvent('keydown',{key:'Home',bubbles:true}))`); await pause();
+    const snapshotBase = snapshotCalls, visibilityBase = visibility.length, eventBase = events.length;
     await js(`document.querySelector('#agent-input').value='未提交的真实界面草稿';document.querySelector('#system-health-open').focus();document.querySelector('#system-health-open').click()`); await pause();
     assert.equal(await js(`document.querySelector('#system-health-dialog').open`), true);
     assert.equal(await js(`document.activeElement.id`), "system-health-close");
-    assert.deepEqual(events.slice(0, 2), ["visible:true", "snapshot"]);
-    assert.equal(snapshotCalls, 1);
+    assert.deepEqual(events.slice(eventBase, eventBase + 2), ["visible:true", "snapshot"]);
+    assert.equal(snapshotCalls, snapshotBase + 1);
     assert.match(await js(`document.querySelector('#system-health-asof').textContent`), /非行情时间/);
     assert.match(await js(`document.querySelector('#system-health-body').textContent`), /应用索引与最近结果.*最近保存未完成/s);
+    assert.equal(await js(`Array.from(document.querySelectorAll('.system-health-section')).every(node=>node.tagName==='DETAILS'&&!node.open)`), true, "technical sections begin collapsed");
+    await js(`document.querySelectorAll('.system-health-section,.system-health-inspection,.system-health-capabilities').forEach(node=>node.open=true)`); await pause();
     assert.equal(await js(`document.querySelector('#system-health-body').scrollHeight>document.querySelector('#system-health-body').clientHeight`), true, "long status body must scroll independently");
     assert.equal(await js(`document.querySelector('#system-health-dialog').scrollWidth<=document.querySelector('#system-health-dialog').clientWidth`), true, "dialog must not overflow horizontally");
     fs.writeFileSync(path.join(output, "health-top.png"), (await win.webContents.capturePage()).toPNG());
     await js(`document.querySelector('#system-health-body').scrollTop=document.querySelector('#system-health-body').scrollHeight`); await pause();
     fs.writeFileSync(path.join(output, "health-capabilities.png"), (await win.webContents.capturePage()).toPNG());
     await js(`document.querySelector('#system-health-refresh').click()`); await pause();
-    assert.equal(snapshotCalls, 2);
+    assert.equal(snapshotCalls, snapshotBase + 2);
     failed = true;
     await js(`document.querySelector('#system-health-refresh').click()`); await pause();
     assert.match(await js(`document.querySelector('#system-health-message').textContent`), /本次读取失败/);
@@ -187,7 +324,7 @@ if (process.type === "renderer") {
     fs.writeFileSync(path.join(output, "health-failure.png"), (await win.webContents.capturePage()).toPNG());
     failed = false;
     await js(`document.querySelector('#system-health-refresh').click()`); await pause();
-    assert.equal(snapshotCalls, 4);
+    assert.equal(snapshotCalls, snapshotBase + 4);
     delayed = true;
     await js(`document.querySelector('#system-health-refresh').click()`); await pause();
     assert.equal(await js(`document.querySelector('#system-health-body').childElementCount`), 0);
@@ -204,20 +341,24 @@ if (process.type === "renderer") {
     await js(`document.querySelector('#system-health-open').focus();document.querySelector('#system-health-open').click()`); await pause();
     await js(`document.querySelector('#system-health-close').click()`); await pause();
     assert.equal(await js(`document.body.dataset.workspaceMode`), "review", "health does not alter workspace selection");
-    assert.deepEqual(visibility, [true, false, true, false]);
+    assert.deepEqual(visibility.slice(visibilityBase), [true, false, true, false]);
     assert.deepEqual(errors, []);
-    process.stdout.write(JSON.stringify({ output, snapshotCalls, networkSaveCalls: networkSaves.length, interactive, screenshots: ["agent-readonly-guard.png", "health-top.png", "health-capabilities.png", "health-failure.png"], checks: "network collapsed / explicit single-flight save / pending restart / failed save preserves draft and route / 320px pane / TV width stable / network failure plus broker guard / open / local refresh / scroll / native Escape / focus / late response / workspace and draft isolation PASS" }) + "\n");
+    process.stdout.write(JSON.stringify({ output, snapshotCalls, networkSaveCalls: networkSaves.length, queuedRunCalls: runCalls.length, interactive, screenshots: ["agent-readonly-guard.png", "health-top.png", "health-capabilities.png", "health-failure.png"], checks: "queued-once / duplicate-ready / cancel-retains-draft / terminal-blocked-no-send / exact-empty-thread-replacement / network collapsed / explicit single-flight save / pending restart / failed save preserves draft and route / 320px pane / TV width stable / network failure plus broker guard / open / local refresh / scroll / native Escape / focus / late response / workspace and draft isolation PASS" }) + "\n");
     if (interactive) {
       // Opt-in only, after every automated assertion passed. Reload solely this
       // temporary synthetic profile; no real application or account is touched.
       savedNetworkMode = "system"; effectiveNetworkMode = "system";
       capabilities = readyCapabilities();
+      const storageSection = model.sections.find(section => section.id === "storage");
+      storageSection.state = "healthy";
+      for (const entry of storageSection.cards) { entry.state = "healthy"; entry.summary = "合成保存检查正常；不代表真实用户资料已核验。"; }
+      model.overview = { kind: "partial", status: "degraded", title: "可以交流", summary: "部分连接与缓存数据需要单独更新。", chatAvailable: true };
       await js(`document.querySelector('#workspace-cockpit').click()`); await pause();
       await win.loadFile(path.join(rendererDirectory, "index.html")); await pause();
       assert.equal(await js(`document.body.dataset.workspaceMode`), "cockpit");
       assert.equal(await js(`document.querySelector('#agent-network-settings').open`), false);
       assert.equal(await js(`document.querySelector('#agent-network-mode').value`), "system");
-      assert.equal(await js(`document.querySelector('#codex-badge').textContent`), "CODEX READY");
+      assert.equal(await js(`document.querySelector('#codex-badge').textContent`), "可以交流");
       win.setTitle("交易驾驶舱 · 隔离验收 · 无真实账户");
       win.on("page-title-updated", event => event.preventDefault());
       win.on("closed", () => electron.app.quit());

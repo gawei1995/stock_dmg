@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "status": "passed",
+  "scope": "production",
+  "command": [
+    "npm",
+    "audit",
+    "--omit=dev",
+    "--ignore-scripts",
+    "--json"
+  ],
+  "auditedAt": "2026-12-17T17:03:11.049Z",
+  "lockSha256": "8dcac167c8aed9c3cd19b032a5da7fdbf67965b5a51d194ae401a0213bfce22d",
+  "reportSha256": "362aff47e4870924cbad26f6f5f07146e2bab2f14247bbeb557e1422fb24df15",
+  "npmAuditReportVersion": 2,
+  "vulnerabilities": {
+    "info": 0,
+    "low": 0,
+    "moderate": 0,
+    "high": 0,
+    "critical": 0,
+    "total": 0
+  },
+  "dependencies": {
+    "prod": 101,
+    "dev": 255,
+    "optional": 23,
+    "peer": 14,
+    "peerOptional": 0,
+    "total": 356
+  },
+  "affectedPackages": []
+}

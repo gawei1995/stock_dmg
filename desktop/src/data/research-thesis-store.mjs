@@ -42,25 +42,15 @@ export class ResearchThesisStore {
       const version = seal({ version: 1, recordedAt: at, name, symbol, fields, origin: "user", fieldOrigins: fieldOrigins(fields, { origin: "user", recordedAt: at }) });
       const thesis = { id, name, symbol, revision: 1, status: "active", createdAt: at, updatedAt: at, versions: [version], evidence: [], observations: [], proposals: [], reviewLinks: [], statusHistory: [seal({ status: "active", recordedAt: at, revision: 1 })] };
       state.theses.unshift(thesis);
-      return thesis;
+      return { thesis, events: 1 };
     }, input);
   }
 
   async revise(id, input = {}) {
     return this.#mutateThesis(id, input, (thesis, at) => {
       assertActive(thesis);
-      capacity(thesis.versions, LIMITS.versions, "判断版本");
-      const previous = thesis.versions.at(-1);
-      const patch = input.fields ?? input;
       if (input.fields != null) assertFieldPatch(input.fields);
-      const fields = normalizeFields(patch, previous.fields);
-      const name = Object.hasOwn(input, "name") ? requiredText(input.name, 160, "研究名称") : previous.name;
-      const symbol = Object.hasOwn(input, "symbol") ? normalizeSymbol(input.symbol) : previous.symbol;
-      const origins = clone(previous.fieldOrigins);
-      for (const field of RESEARCH_THESIS_FIELDS) if (Object.hasOwn(patch, field)) origins[field] = { origin: "user", recordedAt: at };
-      thesis.versions.push(seal({ version: previous.version + 1, recordedAt: at, name, symbol, fields, origin: "user", fieldOrigins: origins }));
-      thesis.name = name;
-      thesis.symbol = symbol;
+      appendUserVersion(thesis, at, input);
     });
   }
 
@@ -80,6 +70,17 @@ export class ResearchThesisStore {
       if (!OBSERVATION_STATUSES.has(status)) fail("research_observation_invalid", "观察结果无效。");
       const note = requiredText(input.note ?? input.outcome, 5000, "观察内容");
       thesis.observations.push(seal({ id: this.#newId(thesis.observations), thesisVersion: thesis.versions.at(-1).version, status, note, eventAt: optionalIso(input.eventAt), recordedAt: at, origin: "user", interpretation: "recorded_observation_not_stage_promotion" }));
+      // The observation belongs to the version the user reviewed. Only an
+      // explicit date or null changes the plan, in this same guarded write.
+      if (Object.hasOwn(input, "nextReviewAt")) {
+        const nextReviewAt = input.nextReviewAt === null ? null : requiredIso(input.nextReviewAt);
+        if (nextReviewAt !== thesis.versions.at(-1).fields.nextReviewAt) {
+          appendUserVersion(thesis, at, { fields: { nextReviewAt } });
+          // Both immutable events count toward the v1 revision invariant,
+          // even though they are committed together with one CAS check.
+          return { events: 2 };
+        }
+      }
     });
   }
 
@@ -169,8 +170,8 @@ export class ResearchThesisStore {
     return this.#mutate((state, at) => {
       const thesis = requiredThesis(state, id);
       if (!Number.isInteger(input.expectedRevision) || input.expectedRevision !== thesis.revision) fail("research_revision_conflict", "研究记录已变化，请刷新后重试，未覆盖新内容。");
-      updater(thesis, at);
-      thesis.revision += 1;
+      const { events = 1 } = updater(thesis, at) ?? {};
+      thesis.revision += events;
       thesis.updatedAt = at;
       for (const proposal of thesis.proposals) {
         if (proposal.status === "pending" && proposal.baseRevision + 1 !== thesis.revision) {
@@ -179,7 +180,7 @@ export class ResearchThesisStore {
           proposal.contentHash = digest(proposal);
         }
       }
-      return thesis;
+      return { thesis, events };
     }, input);
   }
 
@@ -195,14 +196,14 @@ export class ResearchThesisStore {
       guard();
       const at = nowIso(this.now);
       if (state.updatedAt && at < state.updatedAt) fail("research_clock_regression", "系统时间早于已有研究记录，已停止写入以免倒填历史。");
-      const result = updater(state, at);
-      state.revision += 1;
+      const { thesis, events } = updater(state, at);
+      state.revision += events;
       state.updatedAt = at;
       validateState(state);
       guard();
       await this.store.set(RESEARCH_THESIS_STORE_KEY, state, { commitGuard: guard });
       guard();
-      return clone(result);
+      return clone(thesis);
     });
     this.queue = operation.then(() => undefined, () => undefined);
     return operation;
@@ -270,6 +271,23 @@ export function buildResearchThesisContext(thesis, options = {}) {
   }
   if (JSON.stringify(result).length > maxChars) fail("research_context_limit", "研究上下文元数据超过所选上限，请提高容量；未静默截断。");
   return clone(result);
+}
+
+function appendUserVersion(thesis, at, input) {
+  capacity(thesis.versions, LIMITS.versions, "判断版本");
+  const previous = thesis.versions.at(-1);
+  const fields = normalizeFields(input.fields ?? input, previous.fields);
+  const name = Object.hasOwn(input, "name") ? requiredText(input.name, 160, "研究名称") : previous.name;
+  const symbol = Object.hasOwn(input, "symbol") ? normalizeSymbol(input.symbol) : previous.symbol;
+  // The editor submits the whole form. Never relabel an untouched AI field
+  // (or its original timestamp) as a fresh user judgment on a date change.
+  const origins = clone(previous.fieldOrigins);
+  for (const field of RESEARCH_THESIS_FIELDS) {
+    if (fields[field] !== previous.fields[field]) origins[field] = { origin: "user", recordedAt: at };
+  }
+  thesis.versions.push(seal({ version: previous.version + 1, recordedAt: at, name, symbol, fields, origin: "user", fieldOrigins: origins }));
+  thesis.name = name;
+  thesis.symbol = symbol;
 }
 
 function normalizeFields(input, previous = null) {

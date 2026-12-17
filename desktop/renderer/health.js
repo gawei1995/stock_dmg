@@ -55,8 +55,9 @@
     validateSnapshot(model);
     const content = document.createDocumentFragment();
     for (const section of model.sections) {
-      const group = element(document, "section", "system-health-section");
-      const heading = element(document, "div", "system-health-section-heading");
+      const group = element(document, "details", "system-health-section");
+      group.open = section.id === "storage" && model.overview?.kind === "fault";
+      const heading = element(document, "summary", "system-health-section-heading");
       heading.append(element(document, "h3", "", section.title), badge(document, section.state));
       group.append(heading);
       if (section.summary) group.append(element(document, "p", "system-health-section-summary", section.summary));
@@ -74,19 +75,21 @@
         }
         fields.append(element(document, "dt", "", "本机观测时间"), element(document, "dd", "", timeLabel(card.observedAt)));
         if (card.source) fields.append(element(document, "dt", "", "记录来源"), element(document, "dd", "", sourceLabel(card.source)));
-        article.append(fields);
+        const inspection = element(document, "details", "system-health-inspection");
+        inspection.append(element(document, "summary", "", "检查详情"), fields);
+        article.append(inspection);
         if (Array.isArray(card.details) && card.details.length) {
           const details = element(document, "ul");
           for (const detail of card.details) details.append(element(document, "li", "", detail));
-          article.append(details);
+          inspection.append(details);
         }
         cards.append(article);
       }
       group.append(cards);
       content.append(group);
     }
-    const capabilitySection = element(document, "section", "system-health-capabilities");
-    capabilitySection.append(element(document, "h3", "", "能力范围与边界"));
+    const capabilitySection = element(document, "details", "system-health-capabilities");
+    capabilitySection.append(element(document, "summary", "", "能力范围与边界"));
     for (const group of model.capabilities) {
       if (!group || !Array.isArray(group.items)) continue;
       capabilitySection.append(element(document, "h4", "", group.label));
@@ -135,7 +138,8 @@
         render(document, elements.body, model);
         elements.asof.textContent = `本地汇总生成于 ${timeLabel(model.generatedAt)} · 非行情时间`;
         const level = status(model.status);
-        message(`本机记录：${STATES[level]}。连接、实时性与证据完整性分别列示。`, level === "unavailable" ? "error" : level);
+        const scoped = ["ready", "partial", "preparing", "blocked", "fault", "unknown"].includes(model.overview?.kind) ? model.overview : null;
+        message(scoped ? `${scoped.title}。${scoped.summary}` : `本机记录：${STATES[level]}。连接、实时性与证据完整性分别列示。`, scoped?.kind === "fault" || !scoped && level === "unavailable" ? "error" : level);
       } catch {
         if (phase !== "open" || mine !== requestId) return;
         clearSnapshot();

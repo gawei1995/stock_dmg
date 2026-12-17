@@ -22,37 +22,142 @@
   const OBSERVATION_LABELS = { pending: "待确认", confirmed: "支持判断", contradicted: "反证出现", inconclusive: "尚无结论" };
   const state = {
     snapshot: { theses: [], reviewCycles: [] }, selectedId: null, loaded: false, active: false,
-    requestToken: 0, loading: false, pendingOpenId: null, busy: new Set(), drafts: new Map(), auxiliaryDrafts: new Map(), proposalDrafts: new Map(),
+    requestToken: 0, loading: false, pendingOpen: null, focus: null, selectionEpoch: 0,
+    symbolFilter: "", broker: "", scopeSequence: -1, scopeEpoch: 0, prefilledSymbol: "",
+    busy: new Set(), drafts: new Map(), auxiliaryDrafts: new Map(), proposalDrafts: new Map(),
   };
 
   elements.create.addEventListener("submit", createThesis);
+  elements.symbol.addEventListener("input", () => { state.prefilledSymbol = ""; });
   elements.refresh.addEventListener("click", () => refreshSnapshot());
-  elements.search.addEventListener("input", renderList);
+  elements.search.addEventListener("input", () => {
+    state.symbolFilter = "";
+    cancelPendingOpen();
+    renderList();
+  });
+  window.addEventListener("cockpit:calendar-day-changed", () => {
+    if (state.active) renderList();
+  });
   elements.archived.addEventListener("change", renderList);
   elements.statusFilter.addEventListener("change", renderList);
   elements.dueOnly.addEventListener("change", renderList);
   window.addEventListener("cockpit:review-tab-changed", (event) => {
+    const wasActive = state.active;
     state.active = event.detail?.tab === "research" && event.detail?.mode === "review";
-    if (state.active && !state.loaded && !state.loading) void refreshSnapshot();
+    if (!state.active) {
+      if (wasActive) {
+        cancelPendingOpen();
+        state.broker = "";
+      }
+      return;
+    }
+    if (!state.loaded && !state.loading) void refreshSnapshot();
+    else if (!wasActive) renderList();
+    focusTarget();
   });
   window.addEventListener("hashchange", () => {
     if (window.location.hash === "#/review/research" && !state.loaded && !state.loading) void refreshSnapshot();
   });
   window.addEventListener("cockpit:research-opened", async (event) => {
-    const id = event.detail?.researchThesisId;
-    if (!id) return;
-    state.pendingOpenId = id;
+    if (!event.detail?.researchThesisId && event.detail?.focus !== "symbol") return;
+    cancelPendingOpen();
+    state.pendingOpen = event.detail;
+    state.selectedId = null;
+    state.symbolFilter = "";
     elements.search.value = ""; elements.statusFilter.value = "all"; elements.dueOnly.checked = false;
-    elements.archived.checked = true;
+    elements.archived.checked = false;
+    renderEmpty();
     window.location.hash = "#/review/research";
     // Hash routing owns the native workspace switch; do not duplicate it.
     await refreshSnapshot({ quiet: true });
   });
   window.cockpit?.onAgentResult?.((envelope) => {
     const id = envelope?.run?.context?.researchThesisId ?? envelope?.researchThesisId;
-    if (id && state.snapshot.theses.some((item) => item.id === id)) void refreshSnapshot({ quiet: true });
+    if (!id || !state.snapshot.theses.some(item => item.id === id)) return;
+    if (state.active || state.pendingOpen) void refreshSnapshot({ quiet: true });
+    else state.loaded = false;
+  });
+  window.cockpit?.onReviewSnapshotUpdated?.(event => {
+    if (!Number.isSafeInteger(event?.snapshotUpdateSequence)
+      || event.snapshotUpdateSequence <= state.scopeSequence || !Object.hasOwn(event, "accountScopeId")) return;
+    state.scopeSequence = event.snapshotUpdateSequence;
+    if (event.accountScopeId === state.snapshot.accountScopeId) return;
+    // Research is account-independent. Invalidate only the old account's
+    // cycles and in-flight reads; unsaved research edits stay local.
+    state.scopeEpoch++;
+    state.requestToken++;
+    state.loaded = state.loading = false;
+    state.snapshot = { ...state.snapshot, accountScopeId: event.accountScopeId, reviewCycles: [] };
+    if (state.selectedId) renderDetail();
+    if (state.active || state.pendingOpen) void refreshSnapshot({ quiet: true });
+  });
+  window.addEventListener("cockpit:review-evidence-revisions", () => {
+    if (!state.active && !state.pendingOpen) state.loaded = false;
   });
   if (window.location.hash === "#/review/research") void refreshSnapshot();
+
+  function cancelPendingOpen() {
+    state.selectionEpoch++;
+    state.pendingOpen = state.focus = null;
+  }
+
+  function symbolKey(value) {
+    return window.reviewAgenda?.symbolKey(value) ?? String(value ?? "").trim().toUpperCase();
+  }
+
+  function resolveOpen({ researchThesisId, symbol, broker, focus }) {
+    state.pendingOpen = null;
+    state.broker = broker ?? "";
+    if (researchThesisId) {
+      const target = state.snapshot.theses.find(item => item.id === researchThesisId);
+      if (!target) { notify("研究记录当前不可用，请刷新核对。", "error"); return; }
+      state.selectedId = target.id;
+      elements.archived.checked = target.status === "archived";
+      state.focus = focus ?? "top";
+      return;
+    }
+    const clean = String(symbol ?? "").trim().toUpperCase();
+    if (clean && !/^[A-Z0-9][A-Z0-9._:^=-]{0,39}$/.test(clean)) {
+      notify("无法自动填写这个合约的标的代码。请核对交易所与标的后手工填写，或留空记录主题。", "error");
+      state.focus = "create";
+      return;
+    }
+    const key = symbolKey(clean);
+    const matches = key ? state.snapshot.theses.filter(item => item.status !== "archived" && key === symbolKey(item.symbol)) : [];
+    state.symbolFilter = key;
+    elements.search.value = clean;
+    // Protect the user's pending text, including a theme with no symbol.
+    const existing = elements.symbol.value.trim().toUpperCase();
+    const conflict = ((existing && existing !== state.prefilledSymbol) || elements.myView.value.trim() || document.querySelector("#research-create-date")?.value)
+      && existing !== clean;
+    if (!conflict && existing !== clean) elements.symbol.value = state.prefilledSymbol = clean;
+    if (matches.length === 1) {
+      state.selectedId = matches[0].id;
+      state.focus = "observe";
+    } else state.focus = matches.length ? "list" : "create";
+    if (conflict) notify("新建区有其他未保存内容，已保留原标的与判断。请核对后再保存。", "error");
+    else if (matches.length > 1) notify("有多条同标的研究。请从列表选择要回看的判断，或新记一条。");
+    else if (!matches.length) notify("写下目前的判断，可同时约定下次检查日期。保存前不会创建记录。");
+  }
+
+  function focusTarget() {
+    if (!state.active || !state.focus) return;
+    const focus = state.focus;
+    state.focus = null;
+    if (focus === "observe" && selected()?.status !== "archived") return showObservation();
+    if (focus === "proposal") {
+      const card = elements.detail.querySelector(".research-proposal");
+      if (card) {
+        card.tabIndex = -1;
+        card.focus();
+        card.scrollIntoView?.({ block: "start" });
+        return;
+      }
+    }
+    if (focus === "list") elements.list.querySelector("button")?.focus();
+    else if (focus === "create") elements.myView.focus();
+    elements.detail.parentElement?.scrollTo?.(0, 0);
+  }
 
   async function refreshSnapshot({ quiet = false } = {}) {
     const token = ++state.requestToken;
@@ -66,15 +171,29 @@
       const snapshot = normalizeSnapshot(result);
       adoptSnapshot(snapshot);
       state.loaded = true;
-      if (state.pendingOpenId) {
-        const target = state.snapshot.theses.find((item) => item.id === state.pendingOpenId);
-        if (target) { state.selectedId = target.id; state.pendingOpenId = null; elements.archived.checked = target.status === "archived"; }
-        else { notify("研究记录当前不可用，请刷新核对。", "error"); state.pendingOpenId = null; }
-      }
+      const opening = state.pendingOpen;
+      if (opening) resolveOpen(opening);
       if (state.selectedId && !state.snapshot.theses.some((item) => item.id === state.selectedId)) state.selectedId = null;
       renderList();
+      // A late refresh (for example an AI result) must not close the
+      // observation the user just opened, or interrupt typing in that record.
+      const editor = !opening && state.active && elements.detail.querySelector("#research-observation-form");
+      const expanded = editor?.closest?.("details")?.open;
+      const focused = expanded && editor.contains(document.activeElement) ? document.activeElement : null;
       renderDetail();
-      if (!quiet) notify("已读取本机研究记录；保留尚未保存的编辑，不会自动调用行情或 Agent。");
+      if (expanded) {
+        const form = elements.detail.querySelector("#research-observation-form");
+        if (form) {
+          form.closest("details").open = true;
+          const field = focused?.id && form.querySelector("#" + focused.id);
+          if (field) {
+            field.focus({ preventScroll: true });
+            if (field.tagName === "TEXTAREA") field.setSelectionRange(focused.selectionStart, focused.selectionEnd, focused.selectionDirection);
+          }
+        }
+      }
+      focusTarget();
+      if (!quiet && !opening) notify("已读取本机研究记录；保留尚未保存的编辑，不会自动调用行情或 Agent。");
       return true;
     } catch (error) {
       if (token !== state.requestToken) return false;
@@ -91,13 +210,15 @@
 
   function normalizeSnapshot(result) {
     const source = result?.snapshot ?? result;
-    if (!source || !Number.isInteger(source.revision) || !Array.isArray(source.theses) || !Array.isArray(source.reviewCycles)) throw new Error("研究记录返回格式不完整，未用空列表替代。");
+    if (!source || result?.ok === false || !Number.isInteger(source.revision) || !Array.isArray(source.theses) || !Array.isArray(source.reviewCycles)) throw new Error("研究记录返回格式不完整，未用空列表替代。");
     return { ...source, theses: source.theses, reviewCycles: source.reviewCycles };
   }
 
-  function adoptSnapshot(snapshot) {
+  function adoptSnapshot(snapshot, scopeEpoch = state.scopeEpoch) {
     if (Number.isInteger(state.snapshot.revision) && snapshot.revision < state.snapshot.revision) return false;
-    state.snapshot = snapshot;
+    state.snapshot = scopeEpoch === state.scopeEpoch ? snapshot : {
+      ...snapshot, accountScopeId: state.snapshot.accountScopeId, reviewCycles: state.snapshot.reviewCycles,
+    };
     return true;
   }
 
@@ -107,24 +228,39 @@
     const myView = elements.myView.value.trim();
     if (!myView) { notify("先写一句你目前的判断即可。", "error"); elements.myView.focus(); return; }
     const symbol = elements.symbol.value.trim().toUpperCase();
+    const schedule = document.querySelector("#research-create-date");
+    const date = schedule?.value ?? "";
+    cancelPendingOpen();
+    const epoch = state.selectionEpoch;
+    const scopeEpoch = state.scopeEpoch;
     state.busy.add("create");
     const submit = elements.create.querySelector("button[type=submit]");
     submit.disabled = true;
     try {
-      const result = await api.create({ symbol: symbol || null, myView });
+      const result = await api.create({ symbol: symbol || null, myView, ...(date ? { nextReviewAt: dateIso(date) } : {}) });
       const id = result?.thesis?.id;
       const snapshot = normalizeSnapshot(result);
       if (!id) throw new Error("保存响应缺少研究标识，请刷新核对后再重试。");
-      state.requestToken += 1;
-      adoptSnapshot(snapshot);
-      state.loading = false;
-      elements.refresh.disabled = false; panel.setAttribute("aria-busy", "false");
-      state.loaded = true;
-      state.selectedId = id;
+      adoptSnapshot(snapshot, scopeEpoch);
+      if (scopeEpoch === state.scopeEpoch) state.loaded = true;
+      window.dispatchEvent(new CustomEvent("cockpit:research-saved", { detail: { id } }));
+      if (epoch === state.selectionEpoch) {
+        state.selectedId = id;
+        state.symbolFilter = "";
+        elements.search.value = ""; elements.statusFilter.value = "all"; elements.dueOnly.checked = false;
+        state.focus = "top";
+      }
       // Do not clear new typing that arrived while this save was pending.
-      if (elements.myView.value.trim() === myView && elements.symbol.value.trim().toUpperCase() === symbol) elements.create.reset();
-      renderList(); renderDetail();
-      notify("判断已保存为 v1。可以直接开始研究，其余字段不必一次填满。", "success");
+      if (elements.myView.value.trim() === myView && elements.symbol.value.trim().toUpperCase() === symbol
+        && (schedule?.value ?? "") === date) {
+        elements.create.reset();
+        state.prefilledSymbol = "";
+      }
+      renderList();
+      if (epoch === state.selectionEpoch) {
+        renderDetail(); focusTarget();
+        notify("判断已保存为 v1。可以直接开始研究，其余字段不必一次填满。", "success");
+      }
     } catch (error) { notify(`未完成保存：${error.message}`, "error"); }
     finally { state.busy.delete("create"); submit.disabled = false; }
   }
@@ -134,7 +270,8 @@
     const visible = state.snapshot.theses.filter((item) => (elements.archived.checked || item.status !== "archived")
       && (elements.statusFilter.value === "all" || item.status === elements.statusFilter.value)
       && (!elements.dueOnly.checked || reviewDue(item))
-      && `${item.symbol ?? ""} ${item.name ?? ""} ${latest(item).fields?.myView ?? ""}`.toLowerCase().includes(query));
+      && (state.symbolFilter ? symbolKey(item.symbol) === state.symbolFilter
+        : `${item.symbol ?? ""} ${item.name ?? ""} ${latest(item).fields?.myView ?? ""}`.toLowerCase().includes(query)));
     elements.count.textContent = String(state.snapshot.theses.filter((item) => item.status !== "archived").length);
     elements.list.replaceChildren();
     if (!visible.length) elements.list.append(node("p", "research-muted", state.loaded ? "暂无匹配研究。先记录一句判断。" : "打开研究主线后读取本机记录。"));
@@ -145,24 +282,35 @@
       button.append(node("strong", "", item.name || item.symbol || "未命名研究"),
         node("span", "", compact(latest(item).fields?.myView, 95) || "判断待补充"),
         node("small", "", `${item.symbol || "主题研究"} · ${STATUS_LABELS[item.status] || "未知状态"} · v${latest(item).version ?? "?"}${reviewDue(item) ? " · 待检查" : ""}${state.drafts.get(item.id)?.dirty ? " · 未保存" : ""}`));
-      button.addEventListener("click", () => { state.pendingOpenId = null; state.selectedId = item.id; renderList(); renderDetail(); });
+      button.addEventListener("click", () => {
+        cancelPendingOpen();
+        state.selectedId = item.id;
+        state.focus = "top";
+        renderList(); renderDetail(); focusTarget();
+      });
       elements.list.append(button);
     }
   }
 
-  function renderDetail() {
+  function renderDetail(savedObservation) {
     const item = selected();
     if (!item) return renderEmpty();
     elements.detail.replaceChildren();
     const version = latest(item);
     const heading = node("header", "research-detail-heading");
     const identity = node("div");
-    identity.append(node("span", "research-eyebrow", `${item.symbol || "主题研究"} / IMMUTABLE JUDGMENT HISTORY`),
+    const date = scheduledDay(version.fields.nextReviewAt);
+    identity.append(node("span", "research-eyebrow", `${item.symbol || "主题研究"} · ${date ? (reviewDue(item) ? "待检查 " : "下次检查 ") + date : "未安排下次检查"}`),
       node("h2", "", item.name || "未命名研究"),
       node("p", "research-muted", `当前判断 v${version.version} · 保存于 ${formatTime(version.recordedAt)} · 记录修订 ${item.revision}`));
     heading.append(identity, node("span", "research-status", STATUS_LABELS[item.status] || "未知状态"));
     elements.detail.append(heading);
     const actions = node("div", "research-actions");
+    if (item.status !== "archived") {
+      const observe = action("回看与验证", showObservation, { disabled: state.busy.has(item.id) });
+      observe.dataset.reviewObserve = "true";
+      actions.append(observe);
+    }
     actions.append(action("新对话研究并生成草案", () => prepareResearch(item), { primary: true, disabled: item.status === "archived" || state.busy.has(item.id) }));
     actions.append(action(item.status === "archived" ? "恢复跟踪" : "归档研究", () => mutate(item.id, "setStatus", { expectedRevision: item.revision, status: item.status === "archived" ? "active" : "archived" }), { disabled: state.busy.has(item.id) }));
     if (item.status !== "archived") actions.append(action(item.status === "watching" ? "转为跟踪中" : "转为观察中", () => mutate(item.id, "setStatus", { expectedRevision: item.revision, status: item.status === "watching" ? "active" : "watching" }), { disabled: state.busy.has(item.id) }));
@@ -174,6 +322,19 @@
     renderObservations(item);
     renderReviewLinks(item);
     renderVersions(item);
+    if (savedObservation) {
+      const card = elements.detail.querySelector(".research-observations");
+      if (card) {
+        // The global notice is above the fold. Confirm the write next to
+        // the newly saved entry and leave the original version in reach.
+        const receipt = node("p", "research-notice", savedObservation);
+        receipt.dataset.tone = "success";
+        receipt.tabIndex = -1;
+        card.querySelector("h3").after(receipt);
+        receipt.focus({ preventScroll: true });
+        card.scrollIntoView({ block: "start" });
+      }
+    }
     if (state.busy.has(item.id)) for (const input of elements.detail.querySelectorAll("input,textarea,select")) input.disabled = true;
   }
 
@@ -319,43 +480,134 @@
     return record;
   }
 
+  function showObservation() {
+    const form = elements.detail.querySelector("#research-observation-form");
+    if (!form) return;
+    form.closest("details").open = true;
+    form.querySelector("textarea")?.focus({ preventScroll: true });
+    form.closest("section").scrollIntoView?.({ block: "start" });
+  }
+
   function renderObservations(item) {
-    const card = node("section", "research-card");
-    card.append(node("h3", "", `验证与观察 · ${item.observations?.length ?? 0}`), node("p", "research-muted", "记录新信息是否支持判断。一次确认不代表统计验证通过，也不会自动升级 Stage。"));
+    const version = latest(item);
+    const card = node("section", "research-card research-observations");
+    card.append(node("h3", "", `验证与观察 · ${item.observations?.length ?? 0}`));
+    if (item.status !== "archived") {
+      const key = `${item.id}:observation`;
+      let draft = state.auxiliaryDrafts.get(key);
+      if (!draft || !draft.dirty) {
+        draft = { baseRevision: item.revision, version: version.version, fields: { status: "pending", note: "", plan: "keep", date: "" } };
+        state.auxiliaryDrafts.set(key, draft);
+      }
+      const edit = (field, value) => { draft.fields[field] = value; draft.dirty = true; };
+      const add = disclosure("记录一次观察", draft.dirty === true);
+      const form = node("form"), grid = node("div", "research-form-grid");
+      form.id = "research-observation-form";
+      const context = node("div", "research-review-context");
+      context.append(node("strong", "", `回看已保存的 v${version.version} · ${formatTime(version.recordedAt)}`));
+      for (const [name, text] of [["判断", version.fields.myView], ["验证点", version.fields.nextTrigger], ["失效条件", version.fields.invalidation]]) {
+        if (text) context.append(node("p", "", name + " · " + text));
+      }
+      const scheduled = scheduledDay(version.fields.nextReviewAt);
+      context.append(node("span", "research-muted", (scheduled ? "原检查日期 " + scheduled : "尚未约定检查日期")
+        + "。观察仅记录你的判断，不能证明成交、收益或规则有效。"));
+      const status = selectField("本次观察", draft.fields.status, Object.entries(OBSERVATION_LABELS), value => edit("status", value));
+      status.querySelector("select").id = "research-observation-status";
+      const note = inputField("观察内容 / 感悟", "textarea", draft.fields.note, value => edit("note", value), { wide: true, required: true });
+      note.querySelector("textarea").id = "research-observation-note";
+      note.querySelector("textarea").placeholder = "发生了什么？哪条证据支持或推翻原判断？下次要验证什么？";
+      const date = inputField("下次检查", "date", draft.fields.date, value => edit("date", value));
+      const dateInput = date.querySelector("input");
+      dateInput.id = "research-observation-date";
+      date.className = "research-wide";
+      function syncPlan() {
+        date.hidden = draft.fields.plan !== "schedule";
+        dateInput.required = !date.hidden;
+      }
+      const plan = selectField("检查安排", draft.fields.plan, [
+        ["keep", "保持原安排"], ["complete", "本次结清，移除检查日期"], ["schedule", "安排下次检查"],
+      ], value => { edit("plan", value); syncPlan(); });
+      plan.querySelector("select").id = "research-observation-plan";
+      syncPlan();
+      grid.append(status, plan, date, note);
+      form.append(context, grid, node("p", "research-muted", "观察对应上面的已保存版本。调整检查日期会另存一个版本，保留原判断和来源。"));
+      const stale = draft.baseRevision !== item.revision;
+      if (stale) {
+        form.append(node("p", "research-warning", `填写观察后记录已更新。草稿基于 v${draft.version}，请核对当前版本和日期。`),
+          action("已核对，按当前版本继续编辑", () => {
+            draft.baseRevision = item.revision;
+            draft.version = version.version;
+            draft.fields.plan = "keep";
+            draft.fields.date = "";
+            renderDetail();
+            showObservation();
+          }, { disabled: state.busy.has(item.id) }));
+      }
+      const submit = action("保存观察", null, { primary: true, disabled: stale || state.busy.has(item.id) });
+      submit.type = "submit";
+      form.append(submit);
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (stale || submit.disabled) return;
+        if (state.drafts.get(item.id)?.dirty) {
+          notify("请先保存或重新载入判断编辑，再对已保存的版本记录观察。观察草稿已保留。", "error");
+          return;
+        }
+        const { status, note, plan, date } = draft.fields;
+        const request = { expectedRevision: draft.baseRevision, status, note };
+        if (plan === "schedule") {
+          if (!date) { notify("请选择下次检查日期。", "error"); return; }
+          request.nextReviewAt = dateIso(date);
+        } else if (plan === "complete") request.nextReviewAt = null;
+        const timing = plan === "schedule" ? "下次检查 " + date : plan === "complete" ? "已结清本次检查" : "保留原检查安排";
+        void mutate(item.id, "addObservation", request, { clearAuxiliary: key, message: `已将观察记入 v${version.version}，${timing}。` });
+      });
+      add.append(form); card.append(add);
+    }
     for (const observation of [...(item.observations ?? [])].reverse()) {
       const row = node("div", "research-record");
       row.append(node("strong", "", OBSERVATION_LABELS[observation.status] || "未知结果"), node("p", "", observation.note || ""), node("small", "", `${formatTime(observation.recordedAt)} · 判断 v${observation.thesisVersion ?? "?"}${observation.eventAt ? ` · 事件时间 ${formatTime(observation.eventAt)}` : ""}`));
+      const original = item.versions.find(entry => entry.version === observation.thesisVersion);
+      if (original) {
+        const details = disclosure("对照当时的判断与验证点");
+        details.append(fieldCopies(original.fields));
+        row.append(details);
+      }
       card.append(row);
     }
-    const add = disclosure("记录一次观察");
-    const draft = auxiliaryDraft(item, "observation", { status: "pending", note: "" });
-    const form = node("form"), grid = node("div", "research-form-grid");
-    grid.append(selectField("本次观察", draft.fields.status, Object.entries(OBSERVATION_LABELS), (value) => draft.fields.status = value), inputField("观察内容 / 感悟", "textarea", draft.fields.note, (value) => draft.fields.note = value, { wide: true, required: true }));
-    const submit = action("保存观察", null, { disabled: item.status === "archived" || state.busy.has(item.id) }); submit.type = "submit"; form.append(grid, submit);
-    form.addEventListener("submit", (event) => { event.preventDefault(); void mutate(item.id, "addObservation", { expectedRevision: draft.baseRevision, ...draft.fields }, { clearAuxiliary: `${item.id}:observation` }); });
-    add.append(form); card.append(add); elements.detail.append(card);
+    elements.detail.append(card);
   }
 
   function renderReviewLinks(item) {
     const card = node("section", "research-card");
-    card.append(node("h3", "", "关联真实交易与复盘"), node("p", "research-muted", "只列出当前账户可访问的周期。关联锁定当时判断版本；事后建立关联不会被认作事件前已知判断。"));
+    card.append(node("h3", "", "关联真实交易与复盘"));
+    if (state.broker === "ibkr") {
+      card.append(node("p", "research-muted", "IBKR 历史订单尚未接入。可以先验证已保存的判断，观察不会被记为成交。"));
+      elements.detail.append(card);
+      return;
+    }
+    card.append(node("p", "research-muted", "仅列出当前长桥账户可访问的周期。关联锁定当时判断版本，事后关联不计作事前判断。"));
+    const scope = state.snapshot.accountScopeId;
     for (const link of item.reviewLinks ?? []) {
+      if (link.accountScopeId !== scope) continue;
       const cycle = state.snapshot.reviewCycles.find((row) => row.id === link.cycleId);
       const row = node("div", "research-record");
-      row.append(node("strong", "", cycle?.title || link.cycleTitle || "已关联周期（当前账户不可访问）"), node("small", "", `判断 v${link.thesisVersion ?? "?"} · 冻结上下文修订 ${link.contextSnapshot?.revision ?? "?"} · ${formatTime(link.linkedAt)} · 事后关联，不回填事前判断`));
-      if (cycle) row.append(action("打开原复盘周期", () => window.dispatchEvent(new CustomEvent("cockpit:research-open-review", { detail: { cycleId: cycle.id } }))));
+      row.append(node("strong", "", cycle?.title || "已关联周期（当前不可访问）"), node("small", "", `判断 v${link.thesisVersion ?? "?"} · 冻结上下文修订 ${link.contextSnapshot?.revision ?? "?"} · ${formatTime(link.linkedAt)} · 事后关联，不回填事前判断`));
+      if (cycle) row.append(action("打开原复盘周期", () => window.dispatchEvent(new CustomEvent("cockpit:research-open-review", { detail: { cycleId: cycle.id, accountScopeId: scope } }))));
       card.append(row);
     }
     const add = disclosure("选择一个复盘周期进行关联");
     const form = node("form");
-    const label = node("label", "", "当前账户复盘周期"), select = node("select");
+    const label = node("label", "", "当前长桥账户复盘周期"), select = node("select");
+    const compatible = state.snapshot.reviewCycles.filter(cycle => !item.symbol || !cycle.symbols?.length
+      || cycle.symbols.some(symbol => symbolKey(symbol) === symbolKey(item.symbol)));
     const blank = node("option", "", "选择周期，不自动按标的猜测"); blank.value = ""; select.append(blank);
-    for (const cycle of state.snapshot.reviewCycles) { const option = node("option", "", `${cycle.title || cycle.id} · ${(cycle.symbols ?? []).join(", ") || "组合"} · ${formatDate(cycle.startAt)} — ${formatDate(cycle.endAt)}`); option.value = cycle.id; select.append(option); }
+    for (const cycle of compatible) { const option = node("option", "", `${cycle.title || cycle.id} · ${(cycle.symbols ?? []).join(", ") || "组合"} · ${formatDate(cycle.startAt)} — ${formatDate(cycle.endAt)}`); option.value = cycle.id; select.append(option); }
     label.append(select);
     const confirmation = checkbox("确认关联当前已保存判断版本；这不证明它是事件前判断。", false, () => {});
-    const submit = action("确认关联", null, { disabled: item.status === "archived" || state.busy.has(item.id) || state.snapshot.reviewCycles.length === 0 }); submit.type = "submit";
+    const submit = action("确认关联", null, { disabled: item.status === "archived" || state.busy.has(item.id) || compatible.length === 0 }); submit.type = "submit";
     form.append(label, confirmation.label, submit);
-    if (!state.snapshot.reviewCycles.length) form.append(node("p", "research-muted", "当前账户暂无可关联周期。可先到“复盘周期”选择真实订单建立周期，再返回刷新。"));
+    if (!compatible.length) form.append(node("p", "research-muted", "暂无匹配周期。可先到“复盘周期”选择真实长桥订单建立周期，再返回刷新。"));
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       if (!select.value || !confirmation.input.checked) { notify("请选择周期并确认关联口径。", "error"); return; }
@@ -385,27 +637,34 @@
 
   async function mutate(id, method, payload, options = {}) {
     if (state.busy.has(id)) return false;
+    if (method !== "acceptProposal" && selected()?.proposals?.some(proposal => proposal.status === "pending")
+        && !window.confirm("这里还有待确认的 AI 草案。保存本次改动后，原草案会过期，仅供查看。继续保存？")) return false;
     state.busy.add(id);
+    const scopeEpoch = state.scopeEpoch;
+    const selectionEpoch = state.selectionEpoch;
+    let savedObservation;
     // Preserve typing in other records and all pending forms; only this record is locked.
     if (state.selectedId === id) renderDetail();
     try {
       if (typeof api?.[method] !== "function") throw new Error("该研究操作桥接尚未就绪。");
       const result = await api[method]({ id, ...payload });
       const snapshot = normalizeSnapshot(result);
-      state.requestToken += 1;
-      adoptSnapshot(snapshot); state.loaded = true; state.loading = false;
+      adoptSnapshot(snapshot, scopeEpoch);
+      if (scopeEpoch === state.scopeEpoch) state.loaded = true;
+      window.dispatchEvent(new CustomEvent("cockpit:research-saved", { detail: { id } }));
       if (options.clearDraft && state.drafts.get(id) === options.clearDraft) state.drafts.delete(id);
       if (options.clearAuxiliary) state.auxiliaryDrafts.delete(options.clearAuxiliary);
       if (options.clearProposal) state.proposalDrafts.delete(options.clearProposal);
-      notify("已保存。原判断版本保留，未自动运行其他分析。", "success");
+      if (method === "addObservation" && state.active && selectionEpoch === state.selectionEpoch) savedObservation = options.message;
+      if (state.selectedId === id) notify(options.message || "已保存。原判断版本保留，未自动运行其他分析。", "success");
       return true;
     } catch (error) {
       notify(`未完成保存，草稿仍保留。${error.message} 如记录已更新，请先刷新核对修订；不会覆盖新版本。`, "error");
       return false;
     } finally {
       state.busy.delete(id);
-      renderList(); renderDetail();
-      panel.setAttribute("aria-busy", "false"); elements.refresh.disabled = false;
+      renderList();
+      if (state.selectedId === id) renderDetail(savedObservation);
     }
   }
 
@@ -420,7 +679,7 @@
 
   function judgmentField(key, value, onInput) {
     if (key === "stage") return selectField(FIELD_LABELS[key], value || "unknown", STAGES.map((stage) => [stage, stage === "unknown" ? "尚未判断" : `Stage ${stage}`]), onInput);
-    if (key === "nextReviewAt") return inputField(FIELD_LABELS[key], "date", value ? String(value).slice(0, 10) : "", (date) => onInput(dateIso(date)));
+    if (key === "nextReviewAt") return inputField(FIELD_LABELS[key], "date", scheduledDay(value), (date) => onInput(dateIso(date)));
     return inputField(FIELD_LABELS[key], key === "horizon" ? "text" : "textarea", value ?? "", onInput);
   }
 
@@ -457,10 +716,16 @@
   }
 
   function disclosure(text, open = false) { const details = node("details", "research-disclosure"); details.open = open; details.append(node("summary", "", text)); return details; }
-  function fieldCopies(fields = {}) { const list = node("dl", "research-field-copy"); for (const [key, label] of Object.entries(FIELD_LABELS)) if (fields[key] != null && fields[key] !== "") list.append(node("dt", "", label), node("dd", "", key === "nextReviewAt" ? formatDate(fields[key]) : fields[key])); return list; }
+  function fieldCopies(fields = {}) { const list = node("dl", "research-field-copy"); for (const [key, label] of Object.entries(FIELD_LABELS)) if (fields[key] != null && fields[key] !== "") list.append(node("dt", "", label), node("dd", "", key === "nextReviewAt" ? scheduledDay(fields[key]) : fields[key])); return list; }
   function latest(item) { return item.versions?.at(-1) ?? { fields: {} }; }
   function selected() { return state.snapshot.theses.find((item) => item.id === state.selectedId) ?? null; }
-  function reviewDue(item) { const at = latest(item).fields?.nextReviewAt; return item.status !== "archived" && at && Number.isFinite(Date.parse(at)) && Date.parse(at) <= Date.now(); }
+  function scheduledDay(value) {
+    return window.reviewAgenda?.scheduledDay(value) ?? String(value ?? "").slice(0, 10);
+  }
+  function reviewDue(item) {
+    const day = scheduledDay(latest(item).fields?.nextReviewAt);
+    return item.status !== "archived" && day && day <= (window.reviewAgenda?.dayKey() ?? new Date().toISOString().slice(0, 10));
+  }
   function node(tag, className = "", text) { const result = document.createElement(tag); if (className) result.className = className; if (text != null) result.textContent = String(text); return result; }
   function compact(value, length) { const text = String(value ?? ""); return text.length > length ? `${text.slice(0, length)}…` : text; }
   function notify(text, tone = "info") { elements.notice.textContent = text; elements.notice.dataset.tone = tone; elements.notice.hidden = false; }

@@ -25,7 +25,7 @@ const discoveryState = {
 };
 
 test("superseded providers cannot read replacement credentials before or during an awaited store read", async () => {
-  for (const method of ["clientInformation", "tokens"]) {
+  for (const method of ["clientInformation", "tokens", "codeVerifier", "discoveryState"]) {
     let current = true, reads = 0, release;
     const gate = new Promise(resolve => { release = resolve; });
     const provider = new DesktopOAuthProvider({ redirectUrl: "http://127.0.0.1/callback", onRedirect: async () => {},
