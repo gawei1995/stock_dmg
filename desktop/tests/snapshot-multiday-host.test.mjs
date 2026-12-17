@@ -16,6 +16,7 @@ const COVERAGE_KEY = "portfolioSnapshotCoverageV1";
 const A = deriveBrokerAccountScopeIdentity({ broker: "longbridge", environment: "sandbox", accountIdentifiers: [{ kind: "account_id", value: "isolated-fixture-A" }] });
 const B = deriveBrokerAccountScopeIdentity({ broker: "longbridge", environment: "sandbox", accountIdentifiers: [{ kind: "account_id", value: "isolated-fixture-B" }] });
 const HOST_FUNCTIONS = [
+  "connectLongbridgeForHost", "longbridgeRefreshNotice",
   "refreshPortfolioFromLongbridge", "activatePortfolioLedgerScope", "persistSnapshotBackgroundScopeActivation", "currentPortfolioAccountScopeStatus",
   "normalizePortfolioLedgerScopeId", "currentPortfolioLedgerScopeId", "initializeSnapshotCoverageLedger", "recordSnapshotCoverageTransition",
   "reconcileSnapshotCoverageFromSnapshots", "runPortfolioEvidenceSweep", "reconcileExpiredPortfolioSnapshotGaps", "captureReviewAccountOperation", "assertReviewAccountOperation",
@@ -65,6 +66,7 @@ async function harness({ start = "2026-09-14T19:00:00Z", now = start, repository
     portfolioSnapshotBackgroundPreferences: prefs, portfolioLedgerScopeId: identity.scopeId, portfolioBrokerScopeIdentity: identity,
     longbridgeAuthorizationLifecycle: new AuthorizationGenerationGate(), refreshedPortfolioAuthorization: new WeakMap(),
     trustedRestoreInProgress: false, portfolio: null,
+    longbridgeSync: null, longbridgeSyncError: null, publishBrokerViews() {},
     reviewSnapshotPublisher: { schedule() {} },
     Notification: { isSupported: () => false }, safeSend() {}, sendStatus: (item) => status.push(item), safeError: (error) => String(error?.message ?? error),
     scheduleAutomaticTechnicalRadar: async () => { counters.radar++; },

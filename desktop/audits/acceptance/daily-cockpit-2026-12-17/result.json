@@ -1,0 +1,130 @@
+{
+  "schemaVersion": 1,
+  "preparedOn": "2026-12-17",
+  "version": "0.24.16",
+  "inputFingerprint": "3c921e08db8cdc261b7e63204478827176440e567247b8d536c7cae76e61dbd6",
+  "originalVerificationRecord": {
+    "status": "verified_local_build",
+    "gateStepsPassed": 20,
+    "tests": 1499,
+    "passed": 1499,
+    "failed": 0,
+    "skipped": 0,
+    "sourceUI": [
+      "source-ibkr-ui",
+      "source-radar-ui",
+      "source-review-ui",
+      "source-health-ui",
+      "source-research-ui",
+      "source-overview-ui"
+    ],
+    "packagedUI": [
+      "packaged-ibkr-ui",
+      "packaged-radar-ui",
+      "packaged-review-ui",
+      "packaged-health-ui",
+      "packaged-research-ui",
+      "packaged-overview-ui"
+    ],
+    "runtimeModules": 85,
+    "applicationTreeHash": "1f3a5b3fd9609f5578c6922ade53b201c89df7f87a329afaca03a2e8831c9592",
+    "productionVulnerabilities": 0
+  },
+  "limitations": [
+    "No live quotes, private account, OAuth, official TradingView MCP, real model turn or upstream latency validation in this batch.",
+    "Market coverage uses US-listed funds in USD. Broker data may be delayed, missing or stale. Pasted prices are unverified.",
+    "IBKR historical order linkage, automatic EOD and unified cross-broker sizing remain out of scope. Research observations are not trade fills or performance accounting.",
+    "No installation replacement, public distribution, Developer ID signing or Apple notarization. The separate 0.24.15 installation was checked by file identity only."
+  ],
+  "scope": "Isolated daily market, holdings, research follow-up and AI handoff",
+  "syntheticOnly": true,
+  "realModelCalls": 0,
+  "privateAccountAccess": false,
+  "installedAppLaunched": false,
+  "preliminaryRegression": {
+    "tests": 1499,
+    "passed": 1496,
+    "failed": 3,
+    "fixes": [
+      "Correct exchange-qualified symbol alias capture in the review agenda and rerun the affected research UI path.",
+      "Adjust the freshness test to check pinned snapshot behavior.",
+      "Use an elapsed-time bound for a restricted-session startup race in the test harness."
+    ],
+    "targetedRecheckPassed": 45,
+    "productionAudit": "Updated transitive cross-spawn 7.0.6 to 7.1.2 within the allowed range after an audit finding. Final gate audit is bound to the frozen lock."
+  },
+  "overviewDriver": {
+    "passed": true,
+    "quoteLoads": 1,
+    "turns": [
+      "portfolio",
+      "chat"
+    ],
+    "charts": [
+      "SPY"
+    ],
+    "layout": [
+      448,
+      728
+    ],
+    "network": 0,
+    "interactive": false,
+    "source": "synthetic"
+  },
+  "researchDriver": {
+    "schemaVersion": "research-ui-smoke/v1",
+    "syntheticOnly": true,
+    "memoryStoreOnly": true,
+    "realAccountAccess": false,
+    "realModelCalls": 0,
+    "realHarnessStarts": 0,
+    "blockedNetworkRequests": 0,
+    "snapshotReads": 5,
+    "reviewSnapshotReads": 1,
+    "syntheticSessionCreates": 1,
+    "syntheticRuns": 1,
+    "thesisId": "synthetic-research-1",
+    "judgmentVersions": 3,
+    "evidenceRecords": 2,
+    "reviewLinks": 1,
+    "observations": 1,
+    "checks": [
+      "holding review and rescheduled check",
+      "IBKR has no Longbridge order path",
+      "lazy research only",
+      "one-line create",
+      "numeric zero with complete units",
+      "one persistent synthetic session/run",
+      "result recovered and operation settled",
+      "null field never clears original",
+      "AI source opt-in and provenance",
+      "explicit edited adoption",
+      "exact current-account cycle link",
+      "original cycle navigation",
+      "independent vertical scrolling",
+      "compact width without horizontal overflow"
+    ],
+    "interactive": false
+  },
+  "consolidatedComputerUse": {
+    "passes": 1,
+    "environment": "isolated source Electron with synthetic data",
+    "checks": [
+      "Industry filters and 27 of 28 comparable quotes",
+      "Selected synthetic IBKR holding and opened a due TSM.US v1 observation with unavailable order history disclosed",
+      "Returned to the overview and prepared an editable combined AI draft with the per-turn attachment and xhigh label"
+    ],
+    "manualSend": false,
+    "followup": "Fixed stale prefill notice after submission and account status on ordinary chat. Checked the affected driver and 37 tests before freezing. No repeated interactive pass."
+  },
+  "automatedCoverage": [
+    "Snapshot integrity across account and connection changes, single-turn context and explicit send",
+    "Current-account cycle link on prior version preserved when rescheduling; one observation, three judgment versions",
+    "Stable general GPT model selection, explicit xhigh on new and resumed turns, unavailable-model handling and reroute disclosure"
+  ],
+  "installedBeforeAndAfter": {
+    "version": "0.24.15",
+    "treeHash": "7631d50ba50a1c082c3a0f8dc3a44cde492f7bbf0276ca472b438b7464d4db5d",
+    "fileCount": 281
+  }
+}

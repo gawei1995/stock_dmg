@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "dateLocal": "2026-11-24",
+  "scope": "compatibility_api_chat_experience_batch",
+  "candidateVersion": "0.24.15",
+  "git": {
+    "head": "a0160a1",
+    "branch": "codex/add-trading-cockpit",
+    "worktree": "batch_changes_not_committed"
+  },
+  "sourceIdentity": {
+    "inputHash": "e7143d466ce29f416e986b8b41eaadf4c25752c78efeb6ee835f3f732a323d27",
+    "sourceFiles": 225,
+    "runtimeFiles": 95,
+    "dependencyLockSha256": "6c159a98803e0475e6abc1d6e883d2e4caf19bd6f4f5dc32e18520376eb42b83"
+  },
+  "checks": {
+    "initialFullSource": {
+      "tests": 1456,
+      "passed": 1451,
+      "failed": 5,
+      "cancelled": 0,
+      "skipped": 0,
+      "status": "initial_failed_then_affected_paths_rechecked",
+      "failureKinds": [
+        "two asynchronous/preparation assumptions",
+        "two obsolete presentation assertions",
+        "one missing renderer fixture input"
+      ]
+    },
+    "affectedBackend": {
+      "tests": 294,
+      "passed": 294,
+      "failed": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    "affectedRenderer": {
+      "tests": 107,
+      "passed": 107,
+      "failed": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    "productionAuditBeforeVersionFreeze": {
+      "status": "passed",
+      "vulnerabilities": 0,
+      "dependencyLockSha256": "8c5d40bcfd95acf5e23a73710edbf1a33c9929ebcce92fba2104bd30abd33aee",
+      "note": "Version metadata changed after this audit; final release gate must bind its new audit to the actual candidate lock."
+    },
+    "isolatedUi": {
+      "ibkr": "passed",
+      "radar": "passed",
+      "research": "passed",
+      "review": "passed_after_obsolete_storage_presentation_assertion_recheck",
+      "health": "passed_including_actual_Chromium_queue_and_late_replacement_events",
+      "healthSyntheticRuns": 2,
+      "realModelRequests": 0,
+      "realHarnessStarts": 0
+    },
+    "computerUse": {
+      "passes": 1,
+      "result": "passed",
+      "application": "Electron synthetic acceptance window",
+      "normalChatLabel": "可以交流",
+      "technicalBannerVisibleOnMain": false,
+      "newSessionScope": "chat",
+      "inputEditable": true,
+      "statusOverview": "可以交流。部分连接与缓存数据需要单独更新。",
+      "detailsInitiallyCollapsed": true,
+      "settingsExpandable": true,
+      "draftPreservedAfterStatusClose": true,
+      "manualMessageSent": false,
+      "fixtureApplicationClosed": true
+    }
+  },
+  "preservation": {
+    "protectedEntries": 894,
+    "recordSha256": "04640055f57b2b3b61608baed1733dab198333c3f9b509d00a9fe435382724ab",
+    "priorIndependentAppVersion": "0.24.14",
+    "priorIndependentAppTreeHash": "e50c8d32c16029f25922ae9b274af8ae42497dbdcb6dd79eae89b59cf15278d2"
+  },
+  "boundaries": {
+    "privateProfileRead": false,
+    "privateAccountsRead": false,
+    "credentialsRead": false,
+    "realOAuthPerformed": false,
+    "realModelRequests": 0,
+    "globalSettingsChanged": false,
+    "userSkillsModified": false,
+    "runtimeAnalysisWorkspaceModified": false,
+    "installedApplicationReplaced": false,
+    "developerIdSigning": false,
+    "appleNotarization": false,
+    "upstreamLatencyFixed": false,
+    "ibkrHistoryOrEodImplemented": false,
+    "officialTradingViewOAuthVerified": false
+  },
+  "nextStep": "Run the one final 0.24.15 release gate, then freeze source/manifest/artifacts and provide the installer for user self-installation."
+}

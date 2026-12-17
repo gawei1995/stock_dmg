@@ -1,0 +1,21 @@
+{
+  "scope": "TWS startup disconnect, retry and stale preview",
+  "passed": true,
+  "quoteLoads": 3,
+  "network": 0,
+  "turns": [],
+  "failures": [],
+  "clicks": 10,
+  "layout": [
+    {
+      "width": 1100,
+      "height": 760,
+      "center": 440
+    },
+    {
+      "width": 1440,
+      "height": 940,
+      "center": 780
+    }
+  ]
+}

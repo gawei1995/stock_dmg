@@ -1,6 +1,56 @@
 # 历史冻结输入与发布证据
 
-此目录用于在干净 clone 中保留可核验的小型发布证据，不依赖被忽略的 `desktop/release/`。当前文件先在工作区准备，提交并推送后才可从 GitHub clone 获得；本次没有发布 GitHub Release 或上传 DMG/ZIP。
+此目录保留各版本的验证清单、证据摘要与精确源码输入。克隆仓库后即可离线核验这些文件。安装包需要另行取得可信副本，本机默认保存在 Git 忽略的 `desktop/release/`。
+
+## 0.24.18 · 完整持仓列表及交互修复（2026-12-18）
+
+[原始清单](0.24.18/verification.json) · [交付证据](0.24.18/evidence.json) · [精确冻结输入](0.24.18/source-inputs.tar.gz)
+
+1516 项测试、20 项发布检查、源码与包内各六组隔离界面检查通过。核对 85 个运行模块，生产依赖审计报告 0 项。已分别读取 DMG、ZIP 和独立备份中的应用，版本均为 0.24.18，281 个文件的目录哈希一致。首次检查因一项合成对话的取消状态等待超时，在打包前停止。使用相同源码和断言重试通过，仅生成一版安装包。共享归档包含 240 个桌面输入和 8 个项目复盘 Skill 文件。旧版 1799 个受保护条目未变。保留 0.24.17 安装版。
+
+在项目根目录可离线核验以下文件，省略 `--artifact-root desktop` 时仅核对冻结输入。
+
+```sh
+python3 desktop/audits/releases/verify-evidence.py --directory desktop/audits/releases/0.24.18 --artifact-root desktop
+```
+
+## 0.24.17 · 长桥持仓同步修复（2026-12-18）
+
+[原始清单](0.24.17/verification.json) · [验证与交付边界](0.24.17/evidence.json) · [精确冻结输入](0.24.17/source-inputs.tar.gz)
+
+源码归档共 240 个桌面输入和 8 个项目复盘 Skill 文件。门禁通过 1512 项测试、20 项检查。另核对 DMG 和 ZIP 内的应用，二者版本和 281 个文件的目录哈希均与清单一致。构建前后的 1503 个旧版受保护条目保持不变。未代为安装或访问真实券商。
+
+在项目根目录核对输入与本机二进制文件。省略 `--artifact-root desktop` 时仅检查输入。
+
+```sh
+python3 desktop/audits/releases/verify-evidence.py --directory desktop/audits/releases/0.24.17 --artifact-root desktop
+```
+
+## 0.24.16 · 盘面总览、持仓复盘与 AI 分析（2026-12-17）
+
+- [原始清单](0.24.16/verification.json)与本机成功清单逐字节一致。[证据摘要](0.24.16/evidence.json)记录生产审计、构建来源与产物哈希。[验收记录](../acceptance/daily-cockpit-2026-12-17/result.json)另列初次回归问题、受影响路径复查与一次集中隔离验收范围。
+- [冻结输入归档](0.24.16/source-inputs.tar.gz)仅包含 237 个桌面文件及 8 个捆绑项目复盘 Skill 文件。路径、权限和内容与原始清单及本机冻结源码中的相应文件一致，本机完整归档另含交接更新前的 8 个文档和项目文件。独立保留旧版 1195 个受保护条目并核对一致。
+- 从项目根目录执行以下命令可离线复核。仅持有仓库副本时省略 `--artifact-root desktop`，此时不会核对二进制文件。该操作不启动应用或重跑用例。
+
+```sh
+python3 desktop/audits/releases/verify-evidence.py --directory desktop/audits/releases/0.24.16 --artifact-root desktop
+```
+
+## 0.24.15 · 兼容、API 与交流体验（2026-11-24）
+
+- [原验证清单副本](0.24.15/verification.json)：与本机最终成功清单逐字节相同，记录 **1464 项测试、18 项发布检查、源码 / 包内各五组隔离 UI、81 个运行模块**通过，以及绑定锁文件和时点的生产依赖审计 0 项。新 app 为 281 文件，源码、捆绑 Skill 和产物哈希核对通过。
+- [来源与验收边界](0.24.15/evidence.json)：保留完整门禁、此前开发回归的五项失败及受影响路径复查、唯一集中合成 Computer Use 的实际范围；本版本完成一次最终发布门禁，未生成另一中间安装版。894 个旧版受保护条目保留不变。
+- [共享冻结输入归档](0.24.15/source-inputs.tar.gz)：仅从本机冻结源码归档中取出 **225 个桌面输入文件和 8 个项目复盘 Skill 文件**，逐项核对字节和权限。233 个规范输入保持原样，容器时间 / 所有者元数据确定化；不含额外八份上下文文档、运行时配置或私人状态。原本机归档与旧版产物未改写。
+
+只读核验本版本的精确输入与本机原 DMG/ZIP：
+
+```bash
+python3 desktop/audits/releases/verify-evidence.py --directory desktop/audits/releases/0.24.15 --artifact-root desktop
+```
+
+仅核对仓库内输入时省略 `--artifact-root desktop`，二进制产物将明确显示未检查。该命令读取归档并核对全部输入、联合指纹和可选二进制哈希，不执行源码或重跑发布测试。
+
+本版修复长桥精确公开授权端点兼容、Codex 分页 / 超时 / 断连处理，以及交流前准备、单条排队和局部状态提示；保留单一原生 Agent、原有持久会话和券商只读边界。集中 Computer Use 使用隔离合成窗口，**没有调用真实模型、访问私人账户或执行真实 OAuth**。真实长桥 / TradingView 授权、完整工具实际研究和上游响应延迟仍未重验；不将旧版 0.24.14 的安装态 P0 借作新版用户 profile 验收。新包交由用户自行安装，本批未替换安装、提交 / 推送或公开发布，也未 Developer ID 签名 / Apple 公证。
 
 ## 0.24.14 · 本地安全修复构建（2026-11-07）
 
@@ -17,6 +67,8 @@ python3 desktop/audits/releases/verify-evidence.py --directory desktop/audits/re
 仅核验仓库内输入时省略 `--artifact-root desktop`；DMG/ZIP 将明确标为未检查。命令直接读取归档并校验全部清单，不解压、不执行源码，也不重跑发布门禁。
 
 本批集中 Computer Use 与合成研究的两轮原生真实模型往返 / 重开继续证据来自 **2026-11-03**；2026-11-07 依据包内哈希对照保留该范围，没有新增人工 UI 或真实模型 case。先前约 123 / 120 秒延迟仍是边界，不宣称已修复响应性能。**安装替换、安装态用户 profile、真实账户周期关联、券商 / TV OAuth 和连续交易日覆盖仍待验收**；新构建没有自动安装或发布，没有 Developer ID 签名 / Apple 公证。原清单里的待人工验收项继续保持 pending。
+
+以上保留 11-07 冻结时的验收边界。此后用户单独确认安装 0.24.14，11-24 又完成一次安装态非私人研究 P0，见[后续记录](../acceptance/p0-installed-2026-11-24/result.json)；原清单不回写。该后续记录仍未覆盖真实订单、全部外部授权或 0.24.15 安装态。
 
 ## 0.24.13
 

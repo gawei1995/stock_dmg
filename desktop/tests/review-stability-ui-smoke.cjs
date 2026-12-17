@@ -116,7 +116,9 @@ if (process.type === "renderer") {
     await js(`document.querySelector('#workspace-review').click()`); await pause();
     assert.equal(await js(`document.querySelector('[data-test-result-notes]').value`), "", "new protocol revision cannot inherit prior inputs");
     win.webContents.send("fixture:status", { domain: "storage", state: "storage_degraded", storage: { encrypted: true, state: "degraded", stores: [{ file: "review.bin", state: "degraded", errorCode: "STORAGE_WRITE_FAILED" }] } }); await pause();
-    assert.match(await js(`document.querySelector('#storage-chip').title`), /review.bin.*STORAGE_WRITE_FAILED/);
+    assert.equal(await js(`document.querySelector('#storage-chip').hidden`), false, "a real storage fault remains visible");
+    assert.match(await js(`document.querySelector('#storage-chip').title`), /资料未能确认.*系统状态/);
+    assert.doesNotMatch(await js(`document.querySelector('#storage-chip').title`), /review.bin|STORAGE_WRITE_FAILED/);
     assert.equal(await js(`document.querySelector('#connect-button').textContent`), "升级只读授权");
     await js(`state.activeSessionId='thread-1';state.agentSessions=[{id:'thread-1'}];state.operations.set('op-1',{operationId:'op-1',threadId:'thread-1',finalText:'旧预览'});`);
     win.webContents.send("fixture:agent-result", { error: "读取未完成", errorCode: "history_incomplete", operationId: "op-1", threadId: "thread-1", partialText: "已经取回的部分正文", complete: false, partial: true }); await pause();

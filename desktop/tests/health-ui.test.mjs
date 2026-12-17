@@ -195,3 +195,25 @@ test("health markup is independently scrollable, labeled and does not replace th
   assert.match(css, /\.system-health-body\s*\{[^}]*overflow-y: auto/s);
   assert.doesNotMatch(script, /localStorage|sessionStorage|workspace\.setMode|fetch\(|innerHTML\s*=/);
 });
+
+test("system details are collapsed while optional failures do not become a global red error", async () => {
+  const model = snapshot({ status: "degraded", overview: { kind: "partial", title: "可以交流", summary: "部分账户连接暂不可用。" } });
+  const { controller, elements } = fixture({ setOpen: async () => ({ ok: true }), snapshot: async () => model });
+  await controller.open();
+  assert.match(elements.message.textContent, /可以交流/);
+  assert.notEqual(elements.message.dataset.state, "error");
+  const sections = allNodes(elements.body).filter(node => node.className === "system-health-section");
+  assert.ok(sections.every(node => node.tagName === "details" && node.open === false));
+  assert.ok(allNodes(elements.body).some(node => node.className === "system-health-inspection" && node.open === false));
+});
+
+test("actual storage failure remains an explicit global fault with its section expanded", async () => {
+  const model = snapshot({ status: "degraded", overview: { kind: "fault", title: "本机保存需要处理", summary: "部分资料尚不能确认保存。" } });
+  model.sections[0].id = "storage";
+  model.sections[0].state = "degraded";
+  const { controller, elements } = fixture({ setOpen: async () => ({ ok: true }), snapshot: async () => model });
+  await controller.open();
+  assert.equal(elements.message.dataset.state, "error");
+  assert.match(elements.message.textContent, /不能确认保存/);
+  assert.equal(allNodes(elements.body).find(node => node.className === "system-health-section").open, true);
+});

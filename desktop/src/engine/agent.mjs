@@ -517,7 +517,10 @@ async function buildPortfolioEvidence({
   // latest immutable Tier-A batch when available; deeper Tier-B work remains
   // an explicit selected-symbol step.
   const technical = calculateTechnical([]);
-  const radarContext = compactTechnicalRadarForAgent(technicalRadar, portfolio);
+  const analysisContext = buildScopedAnalysisContext({
+    scope: "portfolio", portfolio, target: null, technical, risk, technicalRadar,
+  });
+  const radarContext = analysisContext.technicalRadar;
   technical.reason = radarContext.available
     ? `组合分析使用截止 ${radarContext.tradingDate} 的确定性技术雷达${radarContext.status === "complete" ? "" : "部分参考"}；当前股票持仓匹配 ${radarContext.coverage.matchedSymbolCount}/${radarContext.coverage.requestedSymbolCount} 项，未在本轮逐个联网读取 K 线。`
     : "组合分析没有可用的技术雷达批次；本轮不会逐个请求 K 线拖慢对话。";
@@ -575,14 +578,7 @@ async function buildPortfolioEvidence({
       marketDataAsOf: portfolio.quoteAsOf ?? portfolio.quoteLatestAsOf ?? null,
       marketDataTradingDate: null,
     },
-    analysisContext: buildScopedAnalysisContext({
-      scope: "portfolio",
-      portfolio,
-      target: null,
-      technical,
-      risk,
-      technicalRadar: radarContext,
-    }),
+    analysisContext,
     conclusion,
     technical,
     risk,
@@ -1304,9 +1300,9 @@ export function buildScopedAnalysisContext({
     }),
   };
   if (normalizedScope === "portfolio") {
-    context.technicalRadar = technicalRadar?.available != null
-      ? technicalRadar
-      : compactTechnicalRadarForAgent(technicalRadar, portfolio);
+    // Even an already projected card set can belong to another account.
+    // Derive the projection once from the raw batch and selected holdings.
+    context.technicalRadar = compactTechnicalRadarForAgent(technicalRadar, portfolio);
     context.positions = (portfolio.positions ?? []).map(contextPosition);
     context.groupExposure = risk.groupExposure ?? summary.largestGroups;
     context.groupNetExposure = risk.groupNetExposure ?? [];
@@ -1328,7 +1324,7 @@ function compactTechnicalRadarForAgent(value, portfolio) {
       coverage: null,
       rankings: null,
       cards: [],
-      limitation: "没有持久化的 Tier-A 技术雷达批次。",
+      limitation: "当前账户范围没有可用的技术雷达批次。",
     };
   }
   const positions = Array.isArray(portfolio?.positions) ? portfolio.positions : [];
@@ -1347,13 +1343,25 @@ function compactTechnicalRadarForAgent(value, portfolio) {
     ? [...source.summary.universe.holdingSymbols].sort()
     : [...new Set(source.items.filter((item) => item.memberships?.includes("holding")).map((item) => item.symbol))].sort();
   const accounts = Array.isArray(portfolio?.brokerAccounts) ? portfolio.brokerAccounts : [];
-  const targetScopeId = portfolio?.accountScopeIdentity?.scopeId
-    ?? (accounts.length === 1 ? accounts[0]?.scopeId : null);
-  const sameAccountScope = Boolean(targetScopeId && source.accountScopeId === targetScopeId
-    && portfolio?.brokerScope !== "ibkr" && !accounts.some((account) => account.broker !== "longbridge"));
+  const identity = portfolio?.accountScopeIdentity;
+  const targetScopeId = identity?.scopeId ?? (accounts.length === 1 ? accounts[0]?.scopeId : null);
+  const legs = accounts.filter(account => account.broker === "longbridge");
+  const sourceInScope = Boolean(source.accountScopeId && portfolio?.brokerScope !== "ibkr"
+    && (!identity?.broker || identity.broker === "longbridge")
+    && (!identity?.status || identity.status === "verified")
+    && (!identity?.scopeId || identity.scopeId === source.accountScopeId)
+    && !portfolio?.missingBrokers?.includes("longbridge")
+    && (accounts.length || portfolio?.brokerScope === "all"
+      ? legs.length === 1 && legs[0].scopeId === source.accountScopeId
+      : identity?.scopeId === source.accountScopeId));
+  const sameAccountScope = sourceInScope && !portfolio?.missingBrokers?.length && accounts.length === legs.length;
   const expectedTradingDate = expectedLastCompletedTradingDate({ market: "US" });
   const currentTradingDate = Boolean(expectedTradingDate && source.tradingDate === expectedTradingDate);
-  const holdingsChanged = JSON.stringify(sourceHoldingSymbols) !== JSON.stringify(requestedSymbols);
+  const holdingsChanged = sameAccountScope
+    ? JSON.stringify(sourceHoldingSymbols) !== JSON.stringify(requestedSymbols) : null;
+  // Coverage includes watchlist and historical holdings. Even a comparison
+  // on one matching card can reveal whether it was held in another account.
+  const sameUniverse = sameAccountScope && !holdingsChanged && items.length === source.items.length;
   const reasons = [
     ...(!source.batchId || !source.accountScopeId ? ["radar_batch_identity_missing"] : []),
     ...(!sameAccountScope ? ["radar_account_scope_not_matched"] : []),
@@ -1367,11 +1375,11 @@ function compactTechnicalRadarForAgent(value, portfolio) {
   return {
     available: items.length > 0,
     status: complete ? "complete" : items.length ? "partial" : "unavailable",
-    batchId: source.batchId ?? null,
-    accountScopeId: source.accountScopeId ?? null,
-    recordHash: source.recordHash ?? null,
-    sourceStatus: source.summary?.status ?? "unknown",
-    sourceCoverage: source.summary?.coverage ?? null,
+    batchId: sourceInScope ? source.batchId ?? null : null,
+    accountScopeId: sourceInScope ? source.accountScopeId : null,
+    recordHash: sourceInScope ? source.recordHash ?? null : null,
+    sourceStatus: sameUniverse ? source.summary?.status ?? "unknown" : null,
+    sourceCoverage: sameUniverse ? source.summary?.coverage ?? null : null,
     portfolioBinding: {
       brokerScope: portfolio?.brokerScope ?? "longbridge",
       accountScopeId: targetScopeId ?? null,
@@ -1384,24 +1392,25 @@ function compactTechnicalRadarForAgent(value, portfolio) {
     tradingDate: source.tradingDate ?? null,
     computedAt: source.computedAt ?? null,
     recordedAt: source.recordedAt ?? null,
-    inputHash: source.inputHash ?? null,
+    inputHash: sourceInScope ? source.inputHash ?? null : null,
     scannerVersion: source.scannerVersion ?? null,
     coverage: { requestedSymbols, requestedSymbolCount: requestedSymbols.length,
       matchedSymbols, matchedSymbolCount: matchedSymbols.length, missingSymbols,
-      excludedHoldings, sourceHoldingSymbols, omittedSourceCardCount: source.items.length - items.length,
+      excludedHoldings, sourceHoldingSymbols: sameUniverse ? sourceHoldingSymbols : null,
+      omittedSourceCardCount: sameAccountScope ? source.items.length - items.length : null,
       reasons },
     // Full-batch rankings and comparisons belong to the original universe;
     // they must not silently become rankings of a different portfolio.
     rankings: complete && source.items.length === items.length ? source.summary?.rankings ?? null : null,
     comparison: complete && source.items.length === items.length ? source.summary?.comparison ?? null : null,
-    capabilityMatrix: source.summary?.capabilityMatrix ?? null,
+    capabilityMatrix: sameUniverse ? source.summary?.capabilityMatrix ?? null : null,
     cards: items.map((item) => ({
       symbol: item.symbol ?? null,
       memberships: ["holding"],
-      sourceMemberships: Array.isArray(item.memberships) ? item.memberships : [],
+      sourceMemberships: sameAccountScope && Array.isArray(item.memberships) ? item.memberships : [],
       status: item.status ?? "unknown",
       cutoff: item.cutoff ?? source.tradingDate ?? null,
-      inputHash: item.inputHash ?? null,
+      inputHash: sameAccountScope ? item.inputHash ?? null : null,
       lastClose: item.lastClose ?? null,
       ema: item.ema ?? null,
       structure: item.structure ?? null,
@@ -1411,10 +1420,10 @@ function compactTechnicalRadarForAgent(value, portfolio) {
       benchmark: item.benchmark ?? null,
       sector: item.sector ?? null,
       observableState: item.observableState ?? null,
-      comparison: item.comparison ?? null,
-      degradedReasons: Array.isArray(item.degradedReasons) ? item.degradedReasons : [],
+      comparison: sameAccountScope ? item.comparison ?? null : null,
+      degradedReasons: sameAccountScope && Array.isArray(item.degradedReasons) ? item.degradedReasons : [],
     })),
-    limitations: [...(Array.isArray(source.limitations) ? source.limitations : []), ...reasons],
+    limitations: [...(sameAccountScope && Array.isArray(source.limitations) ? source.limitations : []), ...reasons],
     limitation: items.length ? null : "现有技术雷达没有匹配当前组合的股票持仓；不以其他账户或旧持仓的覆盖率代替。",
     advisory: true,
     decisionAuthority: "LLM",

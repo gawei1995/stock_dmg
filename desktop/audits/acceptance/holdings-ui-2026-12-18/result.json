@@ -1,0 +1,203 @@
+{
+  "recordedAt": "2026-12-17T17:10:47.825Z",
+  "timezone": "Asia/Shanghai",
+  "git": {
+    "branch": "codex/add-trading-cockpit",
+    "head": "a0160a1",
+    "uncommitted": true
+  },
+  "installed": {
+    "version": "0.24.17",
+    "bundleFiles": 281,
+    "treeHash": "5e6d34e1028704f77131088f303eaa54a3bf71407feab8fa00e82194791a5c12",
+    "frozenInputHash": "22ed4447da4bf2562a8280007fd95ed2311c27ced80a199a41221027435724f4",
+    "matched": true,
+    "longbridge": {
+      "observedVia": "installed desktop UI",
+      "connection": "connected",
+      "initial": "待刷新",
+      "intermediate": "同步中",
+      "final": "已同步",
+      "observedBusyToReadyCycles": 1,
+      "firstClickNoVisibleResponse": true,
+      "balanceReadable": true,
+      "positionsPresent": true,
+      "holdingDisplayUpdated": true,
+      "freshnessIndicatorUpdated": true,
+      "refreshReenabled": true,
+      "successNotice": true,
+      "otherBrokerRemainedStale": true,
+      "accountScopeUnchanged": true,
+      "renewedAuthorization": false,
+      "automaticSyncNotObserved": true,
+      "rawDataOrScreenshotsSaved": false
+    },
+    "centerStillTruncated": true
+  },
+  "source": {
+    "manifestVersion": "0.24.17",
+    "frozen": false,
+    "inputHash": "a36d3e5381bf64e2e98c01992e2cc2c5e70202ea38fa4d74ecc73f9268eaa73a",
+    "changedFromRelease": [
+      {
+        "path": "main.mjs",
+        "sha256": "1578d705506273ce59ea85b98560ee05f036f3942a349c277e825e10c9b4fda9"
+      },
+      {
+        "path": "renderer/index.html",
+        "sha256": "e5a6b330737a07b99fe6ef93b3aacec17234d1ce3a50c98eb2215fd8e00d2912"
+      },
+      {
+        "path": "renderer/overview.css",
+        "sha256": "13f636695785168be598476ca48909955f457f05d47263cd8021433d550e29f4"
+      },
+      {
+        "path": "renderer/overview.js",
+        "sha256": "37f34339cf4d4663e8082b164a7fefa0b6d5d96557262927f623e9dd718f188e"
+      },
+      {
+        "path": "renderer/renderer.js",
+        "sha256": "2b4a7a9a62b342bad9d630001664e8c932fee2718e1adac162f54ada558cbc70"
+      },
+      {
+        "path": "renderer/research.js",
+        "sha256": "154bd12dcbc5d7fc181eb5f725c9643b527ea4f70cc6768588132320ea15b46a"
+      },
+      {
+        "path": "renderer/styles.css",
+        "sha256": "2de8adb98bf6a5e272a8611ee6582ac7aa6c9f8d87102947424b18a707c13b1b"
+      },
+      {
+        "path": "src/data/market-overview.mjs",
+        "sha256": "6864358367615764f58b2546ed4d57baff32baf456f757a25780477ea6315815"
+      },
+      {
+        "path": "src/security/navigation.mjs",
+        "sha256": "03da0dcdccd4c604ecf8841ed7f5f4754f5a783c8fb4b7768383b853834022ca"
+      },
+      {
+        "path": "tests/ibkr-ui-smoke.cjs",
+        "sha256": "b0569e0cab6297cf594d0f40688b361e9cae4499929e2f25790fc8dcf2b5252d"
+      },
+      {
+        "path": "tests/market-overview.test.mjs",
+        "sha256": "81aced2ff3fb4d7aa2b5785e2742c19804c70b0fdf8513daa1cba6170a27c410"
+      },
+      {
+        "path": "tests/overview-ui-smoke.cjs",
+        "sha256": "33ada240a68709220d65b10328bca312bc35c8e82421cc3c12d9441cc250c63a"
+      },
+      {
+        "path": "tests/research-ui-smoke.cjs",
+        "sha256": "59decb17c5fc953c30092c8fabb01aaf1ad687c6218181b41be6e64d5c26e882"
+      },
+      {
+        "path": "tests/security.test.mjs",
+        "sha256": "24378280bf97a097aae0e6e6f6a89e6ed8973cb1a554c51cd975b6a02af4e5ef"
+      }
+    ],
+    "noBuildOrInstall": true
+  },
+  "checks": {
+    "firstBatch": {
+      "tests": 1515,
+      "pass": 1515,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "duration_ms": 30607.244959
+    },
+    "affectedMarketAndContextAfterFix": {
+      "tests": 18,
+      "pass": 18,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "duration_ms": 162.757958
+    },
+    "auditFindings": 0,
+    "syntheticOnly": {
+      "before": {
+        "input": 18,
+        "rendered": 5,
+        "chartVisible": false,
+        "layout": [
+          {
+            "width": 1100,
+            "height": 760,
+            "center": 440
+          }
+        ],
+        "moversOutsideGroup": [
+          "IWM.US",
+          "TLT.US"
+        ]
+      },
+      "after": {
+        "clicks": 247,
+        "wheels": 11,
+        "groups": {
+          "focus": 12,
+          "us": 6,
+          "global": 6,
+          "sector": 11,
+          "assets": 5,
+          "all": 28
+        },
+        "accounts": {
+          "ibkr": 18,
+          "longbridge": 8,
+          "all": 25
+        },
+        "modelInputKinds": [
+          "combined",
+          "market",
+          "holdings"
+        ],
+        "networkRequests": 0,
+        "realModelCalls": 0,
+        "realTradingViewLoads": 0
+      },
+      "electronChecks": [
+        "ibkr",
+        "overview",
+        "research",
+        "health",
+        "review-stability",
+        "radar"
+      ],
+      "supportingChecks": {
+        "health": "queued-once / duplicate-ready / cancel-retains-draft / terminal-blocked-no-send / exact-empty-thread-replacement / network collapsed / explicit single-flight save / pending restart / failed save preserves draft and route / 320px pane / TV width stable / network failure plus broker guard / open / local refresh / scroll / native Escape / focus / late response / workspace and draft isolation PASS",
+        "review-stability": "status domains / ledger events / single summary / drafts / account isolation / TV navigation / partial result / explicit migration / reconciliation 10 fields + native details + stale revision / archive validation + reentry + cancel + error + no-op + success + drafts / legacy deep link PASS",
+        "radar": "view/filter/detail/explicit-sync/draft/refresh/keyboard/narrow PASS"
+      },
+      "desktopPass": [
+        "global 6/6: EWH selection, row details",
+        "scroll to IBKR 18, DIS selected in both panes",
+        "Longbridge 8, ORCL.US prefilled and retained after return",
+        "combined 25, DIS selected",
+        "holdings draft: scope change blocks send, removal restores chat"
+      ]
+    }
+  },
+  "evidence": {
+    "after-holdings.png": "ac85f927eb1a125bddcd1140ff8a2b8533ad545bcf5c4bc70db29182f7c8187a",
+    "after-market.png": "7c8a62c9f2a610429e8f6be0cd811f6a22850788b6813d4afd8b0cbf0013e6f4",
+    "after.json": "d535afda6800a056dbd0648ec966358390c50b5356f8931c70f1fb723a6374e7",
+    "audit.json": "ba8ced71df2d65f3fc80ccaee2ee02a9d3df587209393ae7e7685a8d389445e3",
+    "before-holdings.png": "4178ca3941db2071ae8f92c9ac713b56d7382f832878198e2a22e54e8f327633",
+    "before-market.png": "2f4b8342a0432ec6d510a17ddd7d0718c0f0ec0a8dcb7ccb5315627cd82656c6",
+    "before.json": "b4e13794cb70e3fac985e68f4270e5c6ff5d7205175f0e128b4531d6891ed945",
+    "combined.png": "42716e8db8a8affafef867733176bcb34d18abc7cca2742ae27a60d53b25b6c5",
+    "disconnect-retry.json": "012c88d8cf4d67160b886f79bd827879148fe14f5440b119035e9b8088163278",
+    "global.png": "91dddbac2d0138efb927e7d3c55683ae2e0a46d82c21a648df292a915366411d",
+    "ibkr-14-last.png": "8833036a40ca329d96d662c0cbbb82b0d9cd5828adc26fead3c6545fe77296d7",
+    "longbridge-8-last.png": "794dce48d8e529da69c7c052c3eaae0aebe129abad9b50dcadfc8e50378dd992",
+    "longbridge.png": "e5a4d483aa4686e499c4b9e95041dea6d91d7b2561e29726f343ce25fe8af3e9",
+    "research-original.png": "da854096b27be7747d71943d74a0c4f5f0924a553a11ff610d13b512644cbdeb",
+    "research.json": "d1221b2919e7d5f63aaa62c7accd7521db9caaa1c175e83010b9ac9c48320db4",
+    "sidebar.json": "ca42e1bff7399f6e211c0b24d050c122b17bd83cf1c2bb0e84b7530b3906ef8a"
+  }
+}

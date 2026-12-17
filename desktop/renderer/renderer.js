@@ -11,7 +11,7 @@ const LEGACY_PORTFOLIO_MAX_AGE_MS = 2 * 60 * 1000;
 const POST_TERMINAL_RECOVERY_WINDOW_MS = 60_000;
 const AGENT_WELCOME_HTML = `<article class="agent-welcome">
   <span class="agent-orbit" aria-hidden="true">A</span>
-  <div><strong>Codex 项目线程已接入交易驾驶舱。</strong><p>可直接聊天与研究，无需先连接券商；每条本机对话都可继续。Skills、Web 与项目文件可用，外部 MCP / Apps 以当前对话的工具状态为准。</p></div>
+  <div><strong>可以直接聊你的想法。</strong><p>研究市场、整理判断，或继续之前的对话。</p></div>
 </article>`;
 
 const state = {
@@ -31,10 +31,17 @@ const state = {
   latestOperationByThread: new Map(),
   sessionViews: new Map(),
   filter: "",
-  busy: false,
+  longbridgeConnecting: false,
+  longbridgeStatus: null,
+  longbridgeConnected: false,
   longbridgeReauthRequired: false,
   codexRuntimeAvailable: false,
   codexAvailable: false,
+  chatReadiness: { state: "preparing", canQueue: false },
+  queuedChat: null,
+  queueIntentEpoch: 0,
+  chatReplacementIntent: { epoch: 0, threadId: null, preparationObserved: false },
+  consumedChatReplacements: new Set(),
   agentCapabilities: null,
   agentNetworkPreferences: null,
   agentNetworkDraft: "",
@@ -50,6 +57,7 @@ const state = {
   agentSessions: [],
   activeSessionId: null,
   sessionsLoading: false,
+  sessionListLoad: null,
   sessionOpenEpoch: 0,
   analysisScope: "chat",
   candidateSymbol: "",
@@ -89,6 +97,7 @@ const $ = (selector) => document.querySelector(selector);
 const elements = {
   accountCard: $("#account-card"),
   agentContext: $("#agent-context"),
+  modelPolicy: $("#model-policy"),
   agentCancel: $("#agent-cancel"),
   agentForm: $("#agent-form"),
   agentInput: $("#agent-input"),
@@ -103,6 +112,9 @@ const elements = {
   agentFullSession: $("#agent-full-session"),
   agentGuardDetails: $("#agent-guard-details"),
   agentGuardFeedback: $("#agent-guard-feedback"),
+  agentModeDetail: $("#agent-mode-detail"),
+  agentDiagnosticDetail: $("#agent-diagnostic-detail"),
+  agentRuntimeDetail: $("#agent-runtime-detail"),
   agentNetworkSettings: $("#agent-network-settings"),
   agentNetworkForm: $("#agent-network-form"),
   agentNetworkMode: $("#agent-network-mode"),
@@ -177,14 +189,17 @@ async function initialize() {
     const initial = await api.getInitialState();
     setAgentNetworkPreferences(initial.agentNetwork);
     setCodexStatus(initial.codex);
-    if (initial.brokers) setBrokers(initial.brokers);
-    else setPortfolio(initial.portfolio ?? null);
+    // Broker events can arrive while the initial snapshot is being read.
+    if (!state.brokers) {
+      if (initial.brokers) setBrokers(initial.brokers);
+      else setPortfolio(initial.portfolio ?? null);
+    }
     syncActiveAgents(initial.activeAgents);
     if (initial.agentSessions) setAgentSessions(initial.agentSessions);
     loadAgentSessions();
     restoreAgentResult(initial.lastAgentResult);
     restoreActiveAgent(initial.activeAgent);
-    setLongbridgeStatus(
+    if (!state.longbridgeStatus) setLongbridgeStatus(
       initial.longbridge.connected
         ? { state: "connected", message: "长桥已连接 · 查询权限" }
         : initial.longbridge.needsAuthorizationUpgrade
@@ -214,9 +229,10 @@ function bindEvents() {
   api.onStatus((status) => {
     if (status.storage) renderStorageHealth(status.storage);
     if (status.domain === "agent" || String(status.state).startsWith("agent_")) {
-      const message = status.detail || status.message || "Agent 状态已更新";
+      const rawMessage = status.detail || status.message || "Agent 状态已更新";
+      const message = agentProgressText(rawMessage, { phase: status.phase, failed: status.state === "agent_error" });
       const operation = status.operationId ? state.operations.get(String(status.operationId)) : null;
-      if (operation && status.message) operation.progress = status.message;
+      if (operation && status.message) operation.progress = agentProgressText(status.message, { phase: status.phase, failed: status.state === "agent_error" });
       if (operation && status.state === "agent_complete") {
         scheduleAgentResultRecovery(operation, 0);
       } else if (operation && status.state === "agent_error") {
@@ -224,19 +240,25 @@ function bindEvents() {
       }
       const belongsToActiveSession = !status.threadId
         || String(status.threadId) === String(state.activeSessionId);
-      if (belongsToActiveSession) {
+      if (belongsToActiveSession && operation) {
         elements.agentLiveStatus.textContent = message;
-        setSystemMessage(message, status.state === "agent_error" ? "error" : "normal");
+        if (message !== rawMessage && elements.agentRuntimeDetail) elements.agentRuntimeDetail.textContent = `最近连接提示：${rawMessage}`;
+        if (status.state === "agent_error") setSystemMessage(message, "error");
       }
       const progress = state.activeRunNode?.querySelector("[data-progress-message]");
       const sameOperation = !status.operationId || status.operationId === state.activeRequestId;
       if (progress && status.active && sameOperation && status.message) {
-        progress.textContent = status.message;
+        progress.textContent = agentProgressText(status.message, { phase: status.phase, failed: status.state === "agent_error" });
       }
       return;
     }
-    if (isLongbridgeConnectionStatus(status)) setLongbridgeStatus(status);
-    setSystemMessage(status.detail || status.message || "状态已更新");
+    if (isLongbridgeConnectionStatus(status)) {
+      setLongbridgeStatus(status);
+      renderBrokerOverview();
+      updateAgentSubmitState();
+      return;
+    }
+    if (status.domain === "storage") renderStorageHealth(status.storage);
   });
   api.onPortfolio((portfolio) => { if (!api.brokers) setPortfolio(portfolio); });
   api.onBrokers?.(setBrokers);
@@ -251,7 +273,27 @@ function bindEvents() {
   bindBrokerControls();
   elements.positionSearch.addEventListener("input", (event) => {
     state.filter = event.target.value.trim().toUpperCase();
-    renderPositions();
+    renderPositions({ reset: true });
+  });
+  for (const [selector, direction] of [["#position-prev", -1], ["#position-next", 1]]) {
+    $(selector).addEventListener("click", () => {
+      const list = elements.positionList;
+      list.scrollTop += direction * Math.max(1, list.clientHeight - 24);
+    });
+  }
+  elements.positionList.addEventListener("scroll", updatePositionPages, { passive: true });
+  elements.positionList.addEventListener("toggle", updatePositionPages, true);
+  new ResizeObserver(updatePositionPages).observe(elements.positionList);
+  elements.positionList.addEventListener("keydown", (event) => {
+    if (!event.target.matches(".position-row") || event.metaKey || event.altKey || event.ctrlKey) return;
+    const rows = [...elements.positionList.querySelectorAll(".position-row")];
+    const index = rows.indexOf(event.target);
+    const next = { ArrowUp: index - 1, ArrowDown: index + 1, Home: 0, End: rows.length - 1 }[event.key];
+    if (!Number.isInteger(next)) return;
+    event.preventDefault();
+    const row = rows[clamp(next, 0, rows.length - 1)];
+    row.focus({ preventScroll: true });
+    row.scrollIntoView({ block: "nearest", container: "nearest" });
   });
   elements.positionList.addEventListener("click", (event) => {
     const row = event.target.closest("[data-symbol]");
@@ -378,6 +420,7 @@ function bindEvents() {
   document.querySelectorAll("[data-task]").forEach((button) => {
     button.addEventListener("click", () => {
       if (button.dataset.scope) setAnalysisScope(button.dataset.scope);
+      if (button.dataset.scope !== state.analysisScope) return;
       elements.agentInput.value = button.dataset.task;
       elements.agentInput.focus();
     });
@@ -439,20 +482,34 @@ function bindEvents() {
   });
 }
 
+function agentProgressText(message, { phase = null, failed = false } = {}) {
+  const text = String(message ?? "");
+  if (failed) return text;
+  if (/^Reconnecting(?:\.{3}|…)?\s*\d+\s*\/\s*\d+\s*$/i.test(text.trim())) return "连接短暂中断，正在恢复这次回复…";
+  if (/失败|无法|错误|拒绝|不可用|未通过|error|failed|denied|unavailable|timeout/i.test(text)) return text;
+  if (["codex_starting", "codex_thread_created", "codex_thread_resumed", "codex_read_only_preflight", "codex_turn_starting"].includes(phase)) {
+    return "正在准备本次交流…";
+  }
+  return text;
+}
+
 async function loadAgentSessions() {
   if (!api.agentSessions?.list || state.sessionsLoading) return;
   state.sessionsLoading = true;
   const openEpoch = ++state.sessionOpenEpoch;
+  const load = { epoch: openEpoch };
+  state.sessionListLoad = load;
   renderAgentSessions();
   try {
     const result = await api.agentSessions.list();
+    if (openEpoch !== state.sessionOpenEpoch || state.sessionListLoad !== load) return;
     syncActiveAgents(result?.activeAgents);
     setAgentSessions(result);
     const activeId = String(result?.activeSessionId ?? result?.currentThreadId ?? state.activeSessionId ?? "");
     if (activeId && (api.agentSessions?.open || api.agentSessions?.switch)) {
       const opener = api.agentSessions.open ?? api.agentSessions.switch;
       const opened = await opener(activeId);
-      if (openEpoch !== state.sessionOpenEpoch) return;
+      if (openEpoch !== state.sessionOpenEpoch || state.sessionListLoad !== load) return;
       syncActiveAgents(opened?.activeAgents);
       setAgentSessions(opened);
       renderOpenedSession(opened);
@@ -460,10 +517,14 @@ async function loadAgentSessions() {
       restoreSessionAgentResult(result);
     }
   } catch (error) {
+    if (openEpoch !== state.sessionOpenEpoch || state.sessionListLoad !== load) return;
     setSystemMessage(error.message || "Agent 会话列表加载失败", "warning");
   } finally {
-    state.sessionsLoading = false;
-    renderAgentSessions();
+    if (openEpoch === state.sessionOpenEpoch && state.sessionListLoad === load) {
+      state.sessionListLoad = null;
+      state.sessionsLoading = false;
+      renderAgentSessions();
+    }
   }
 }
 
@@ -517,21 +578,29 @@ function renderAgentSessions() {
 
 async function createAgentSession(options = {}) {
   if (!api.agentSessions?.create || state.sessionsLoading) return null;
+  cancelQueuedChat();
+  state.queueIntentEpoch = (state.queueIntentEpoch ?? 0) + 1;
+  state.chatReplacementIntent = null;
   saveActiveSessionView();
   const previousId = state.activeSessionId;
   const provisionalId = `provisioning-${crypto.randomUUID()}`;
+  if (!["full", "restricted"].includes(options?.toolMode)) state.chatReplacementIntent = {
+    epoch: state.queueIntentEpoch, threadId: provisionalId, preparationObserved: true,
+  };
   const name = "新对话";
   state.agentSessions.unshift({
     id: provisionalId,
     name,
-    preview: "正在创建持久 Codex thread…",
+    preview: "正在准备新对话…",
     provisioning: true,
     runState: "idle",
   });
   state.activeSessionId = provisionalId;
-  ensureSessionView(provisionalId);
-  resetAgentConversation("新对话已打开；正在后台创建持久 Codex thread。你可以先输入问题。 ");
+  const emptyView = ensureSessionView(provisionalId);
+  restoreSessionComposer(emptyView);
+  resetAgentConversation("新对话已打开，可以先输入问题。");
   state.sessionsLoading = true;
+  state.sessionListLoad = null;
   ++state.sessionOpenEpoch;
   renderAgentSessions();
   try {
@@ -550,21 +619,39 @@ async function createAgentSession(options = {}) {
         provisioning: false,
         preview: createdSession?.preview ?? "",
       };
-      const provisionalView = state.sessionViews.get(provisionalId);
-      state.sessionViews.delete(provisionalId);
-      if (provisionalView) state.sessionViews.set(createdId, provisionalView);
     } else if (createdSession && !state.agentSessions.some((session) => session.id === createdId)) {
       state.agentSessions.unshift({ ...createdSession, id: createdId, name: createdSession.name ?? createdSession.title ?? name });
     }
+    const provisionalView = state.sessionViews.get(provisionalId);
+    if (createdId && provisionalView) {
+      state.sessionViews.delete(provisionalId);
+      state.sessionViews.set(createdId, provisionalView);
+      if ([provisionalId, createdId].includes(state.activeSessionId)) provisionalView.draft = elements.agentInput.value;
+    }
     if (createdId && state.activeSessionId === provisionalId) state.activeSessionId = createdId;
-    resetAgentConversation("已创建独立会话。项目规则保持共享，工具以本对话的核验状态为准；对话上下文不会与其他会话混合。");
+    if (createdId && state.queuedChat?.threadId === provisionalId) state.queuedChat.threadId = createdId;
+    // createSession returns only after this preparation/fallback has settled;
+    // a later catalogue cannot reopen that finished migration intent.
+    if (state.chatReplacementIntent?.threadId === provisionalId) state.chatReplacementIntent = null;
+    resetAgentConversation("新对话已就绪。");
     ensureSessionView(createdId).transcript = [];
     restoreSessionAgentResult(result);
     return createdId || null;
   } catch (error) {
+    state.chatReplacementIntent = null;
+    if (state.queuedChat?.threadId === provisionalId) cancelQueuedChat();
+    const unsentDraft = state.activeSessionId === provisionalId
+      ? elements.agentInput.value : state.sessionViews.get(provisionalId)?.draft ?? "";
     state.agentSessions = state.agentSessions.filter((session) => session.id !== provisionalId);
     state.sessionViews.delete(provisionalId);
-    if (state.activeSessionId === provisionalId) state.activeSessionId = previousId;
+    if (state.activeSessionId === provisionalId) {
+      state.activeSessionId = previousId;
+      const previous = ensureSessionView(previousId);
+      const draft = [previous.draft, unsentDraft].filter(Boolean).join("\n\n");
+      previous.draft = draft;
+      restoreSessionComposer(previous);
+      renderOpenedSession({ activeSessionId: previousId });
+    }
     setSystemMessage(error.message || "新建 Agent 会话失败", "error");
     return null;
   } finally {
@@ -578,8 +665,8 @@ async function createResearchModeSession(toolMode) {
   const created = await createAgentSession({ toolMode });
   if (!created) return;
   if (elements.agentGuardFeedback) elements.agentGuardFeedback.textContent = toolMode === "restricted"
-    ? "已新建受限研究对话；外部 MCP / Apps 关闭，原对话与历史保留。"
-    : "已请求新建完整工具对话；工具是否可用以本对话的只读核验结果为准，原对话保留。";
+    ? "已新建基础研究对话，原对话保留。"
+    : "已新建完整工具对话，正在核对连接。";
   await loadAgentCapabilities();
 }
 
@@ -598,9 +685,13 @@ async function openAgentSession(nextId, { previousId = state.activeSessionId, fo
     elements.historyToggle.classList.remove("active");
     return;
   }
+  cancelQueuedChat();
+  state.queueIntentEpoch = (state.queueIntentEpoch ?? 0) + 1;
+  state.chatReplacementIntent = null;
   saveActiveSessionView();
   const openEpoch = ++state.sessionOpenEpoch;
   state.sessionsLoading = true;
+  state.sessionListLoad = null;
   elements.agentSessionSelect.disabled = true;
   try {
     const opener = api.agentSessions.open ?? api.agentSessions.switch;
@@ -646,7 +737,7 @@ function ensureSessionView(threadId) {
     state.sessionViews.set(id, {
       transcript: [],
       draft: "",
-      scope: state.portfolio ? "position" : "chat",
+      scope: "chat",
       candidateSymbol: "",
       riskBudget: "0.8",
       reviewContext: null,
@@ -892,13 +983,19 @@ function restoreSessionAgentResult(payload) {
 
 function setAnalysisScope(scope) {
   if (!["chat", "position", "candidate", "portfolio"].includes(scope) || scope === state.analysisScope) return;
+  if (ensureSessionView(state.activeSessionId).reviewContext) {
+    setSystemMessage("这条对话绑定复盘周期。其他分析请新建对话，原复盘会保留。", "warning");
+    return;
+  }
   if (ensureSessionView(state.activeSessionId).researchContext?.researchThesisId) {
     setSystemMessage("这条对话绑定研究主线。持仓或候选分析请新建对话；当前研究和历史会保留。", "warning");
     return;
   }
+  cancelQueuedChat();
   state.analysisScope = scope;
   const view = ensureSessionView(state.activeSessionId);
   view.scope = scope;
+  view.overview = null;
   view.reviewContext = null;
   document.querySelectorAll(".scope-segmented [data-scope]").forEach((button) => {
     button.setAttribute("aria-checked", String(button.dataset.scope === scope));
@@ -907,6 +1004,7 @@ function setAnalysisScope(scope) {
   invalidateAgentRuns();
   renderAgentContext();
   syncTechnicalLinkageEditorFromContext();
+  updateAgentSubmitState();
   if (scope === "candidate") requestAnimationFrame(() => elements.candidateSymbol.focus());
 }
 
@@ -984,6 +1082,7 @@ async function openHistoryThread(index) {
 }
 
 function sendTvBounds() {
+  if (elements.tvSurface.hidden || elements.cockpitGrid.hidden) return;
   const rect = elements.tvSurface.getBoundingClientRect();
   api.tv.setBounds({
     x: Math.round(rect.x),
@@ -1159,28 +1258,35 @@ function queueTvBoundsSync() {
 }
 
 async function connectLongbridge() {
-  if (state.busy) return;
+  if (brokerIsBusy("longbridge")) return;
   const forceReauthorize = state.longbridgeReauthRequired;
-  setBusy(true);
-  setSystemMessage("将在系统浏览器中打开长桥 OAuth；仅请求账户、持仓、历史订单与成交查询权限，不含下单");
+  if (state.longbridgeConnected && !forceReauthorize && api.brokers) return refreshBrokerScope("longbridge");
+  state.longbridgeConnecting = true;
   try {
+    renderBrokerOverview();
+    updateAgentSubmitState();
+    setSystemMessage("正在连接长桥，仅申请只读查询权限。", "normal", "longbridge-connect");
     const result = await api.connectLongbridge({ forceReauthorize });
     if (result.cancelled) {
-      setSystemMessage("已取消长桥只读重新授权", "warning");
+      setSystemMessage("已取消长桥只读重新授权", "warning", "longbridge-connect");
       return;
     }
     if (!result.ok) {
       setSystemMessage(
         result.status?.detail || result.status?.message || result.error || "长桥连接失败",
-        "error",
+        "error", "longbridge-connect",
       );
     } else if (result.warning) {
-      setSystemMessage(`长桥只读授权已完成；${result.warning}`, "warning");
+      setSystemMessage(`长桥已连接，${longbridgeSyncMessage(result.warning)}`, "warning", "longbridge");
+    } else {
+      setSystemMessage("长桥持仓已更新", "normal", "longbridge");
     }
   } catch (error) {
-    setSystemMessage(error.message || "长桥连接失败", "error");
+    setSystemMessage(error.message || "长桥连接失败", "error", "longbridge-connect");
   } finally {
-    setBusy(false);
+    state.longbridgeConnecting = false;
+    renderBrokerOverview();
+    updateAgentSubmitState();
   }
 }
 
@@ -1258,7 +1364,18 @@ function renderIbkrTransport() {
 
 function setBrokers(value) {
   if (!value?.views) return;
+  const previous = state.brokers;
   state.brokers = value;
+  // A transport connection and its first successful balance are independent.
+  // Never dismiss a required account reauthorization with a refresh event.
+  const lb = value.longbridge;
+  if (lb && !state.longbridgeReauthRequired && !lb.connecting) {
+    if (lb.connected && (!previous?.longbridge?.connected || previous.longbridge.connecting)) {
+      setLongbridgeStatus({ state: "connected", message: "长桥已连接 · 查询权限" });
+    } else if (!lb.connected && state.longbridgeConnected) {
+      setLongbridgeStatus({ state: "disconnected", message: "长桥未连接" });
+    }
+  }
   const ib = value.ibkr;
   if (ib && !$("#ibkr-port").dataset.loaded) {
     $("#ibkr-port").value = ib.config.port;
@@ -1278,38 +1395,89 @@ function setBrokers(value) {
   $("#ibkr-connection-state").textContent = ({ connected: "已连接", syncing: "同步中", error: "连接待检查" })[ib?.state] ?? "未连接";
   document.querySelectorAll("[data-broker-scope]").forEach((node) => node.setAttribute("aria-pressed", String(node.dataset.brokerScope === state.brokerScope)));
   renderBrokerOverview();
-  setPortfolio(value.views[state.brokerScope] ?? null);
+  const next = value.views[state.brokerScope] ?? null;
+  // Longbridge progress alone must not remount the open IBKR selection.
+  const longbridgeChanged = lb && ["connected", "connecting", "syncing", "error"].some(key => previous?.longbridge?.[key] !== lb[key]);
+  if (longbridgeChanged && state.brokerScope === "ibkr" && next?.snapshotKey && next.snapshotKey === state.portfolio?.snapshotKey
+      && next.status === state.portfolio.status && next.freshness?.state === state.portfolio.freshness?.state
+      && previous?.ibkr?.state === ib?.state) {
+    state.portfolio = next;
+    updateAgentSubmitState();
+    return;
+  }
+  setPortfolio(next);
   if (!state.portfolio) {
     elements.accountCard.innerHTML = `<div class="account-empty"><strong>${state.brokerScope === "ibkr" ? "等待 IBKR 持仓" : "尚无真实持仓"}</strong><p>${state.brokerScope === "ibkr" ? "展开上方连接设置，启动并登录 TWS 或备用网关后同步。" : "可连接长桥或 IBKR；真实数据同步后显示。"}</p></div>`;
   }
 }
 
+function longbridgeSyncMessage(error) {
+  return /account_balance returned no account records/i.test(String(error))
+    ? "未收到长桥账户余额，持仓未更新，请稍后刷新。"
+    : String(error || "长桥持仓同步失败");
+}
+
+function brokerIsBusy(broker) {
+  const host = state.brokers?.[broker];
+  return state.brokerBusy.has(broker) || Boolean(host?.syncing)
+    || broker === "longbridge" && Boolean(host?.connecting || state.longbridgeConnecting);
+}
+
 function renderBrokerOverview() {
+  const lb = state.brokers?.longbridge;
+  const connecting = lb?.connecting || state.longbridgeConnecting && !lb?.syncing && !state.longbridgeConnected;
+  elements.connect.disabled = brokerIsBusy("longbridge");
+  elements.refresh.disabled = state.brokerScope === "all"
+    ? elements.connect.disabled || brokerIsBusy("ibkr")
+    : brokerIsBusy(state.brokerScope);
+  if (state.longbridgeStatus) setLongbridgeStatus(state.longbridgeStatus);
   if (!state.brokers) return;
   $("#broker-overview").innerHTML = ["longbridge", "ibkr"].map((broker) => {
     const p = state.brokers.views[broker];
-    const syncing = state.brokerBusy.has(broker) || broker === "ibkr" && state.brokers.ibkr?.syncing;
+    const busy = brokerIsBusy(broker);
     const fresh = p ? portfolioTrustSnapshot(p) : null;
-    const status = syncing ? "同步中" : !p ? "未同步" : fresh.state === "cached" ? "缓存" : fresh.state === "stale" ? "待刷新" : "已同步";
-    return `<div class="broker-summary-row"><span>${brokerName(broker)}</span><div><strong>${p ? money(p.account.netAssets, "USD") : "—"}</strong><small>${status}${p ? ` · 现金 ${percent(p.totals.cashRatio)}` : ""}</small></div><button type="button" data-refresh-broker="${broker}" ${syncing ? "disabled" : ""} aria-label="刷新${brokerName(broker)}持仓">↻</button></div>`;
+    const failure = broker === "longbridge" && !busy && lb?.error ? longbridgeSyncMessage(lb.error) : "";
+    const status = broker === "longbridge" && connecting ? "连接中" : busy ? "同步中"
+      : failure ? (p ? "同步失败 · 旧快照" : "同步失败") : !p ? "未同步"
+        : fresh.state === "cached" ? "缓存" : fresh.state === "stale" ? "待刷新" : "已同步";
+    return `<div class="broker-summary-row"><span>${brokerName(broker)}</span><div><strong>${p ? money(p.account.netAssets, "USD") : "—"}</strong><small${failure ? ` title="${esc(failure)}"` : ""}>${status}${p ? ` · 现金 ${percent(p.totals.cashRatio)}` : ""}</small></div><button type="button" data-refresh-broker="${broker}" ${busy ? "disabled" : ""} aria-label="刷新${brokerName(broker)}持仓">↻</button></div>`;
   }).join("");
 }
 
 async function refreshBrokerScope(scope) {
   const brokers = scope === "all" ? ["longbridge", ...(state.brokers?.ibkr?.config.enabled ? ["ibkr"] : [])] : [scope];
-  if (brokers.some((b) => state.brokerBusy.has(b))) return;
+  if (brokers.some(brokerIsBusy)) return;
   if (scope === "ibkr" && !state.brokers?.ibkr?.config.enabled) {
     $("#ibkr-setup").open = true;
     $("#ibkr-setup-message").textContent = "请先启动并登录 TWS 或备用网关，再检查连接。";
     return;
   }
-  brokers.forEach((b) => state.brokerBusy.add(b)); renderBrokerOverview();
+  const before = state.brokers;
+  brokers.forEach((b) => state.brokerBusy.add(b));
   try {
-    const result = await api.brokers.refresh(scope); setBrokers(result.brokers);
-    const errors = result.results?.filter((r) => !r.ok).map((r) => `${brokerName(r.broker)}：${r.error}`) ?? [];
-    setSystemMessage(errors.length ? errors.join("；") : `${brokerName(scope)}持仓已更新`, errors.length ? "error" : "normal");
-  } catch (error) { setSystemMessage(error.message, "error"); }
-  finally { brokers.forEach((b) => state.brokerBusy.delete(b)); renderBrokerOverview(); }
+    renderBrokerOverview();
+    updateAgentSubmitState();
+    const result = await api.brokers.refresh(scope);
+    // The host publishes its final snapshot before replying. Never rewind a
+    // newer broker event with an older asynchronous reply.
+    if (state.brokers === before) setBrokers(result.brokers);
+    const errors = result.results?.filter(r => !r.ok) ?? [];
+    if (!errors.length && result.ok === false) throw new Error(result.error || "持仓同步失败");
+    if (!errors.length) {
+      setSystemMessage(`${brokerName(scope)}持仓已更新`, "normal", scope);
+      return;
+    }
+    const owner = errors.length === 1 ? errors[0].broker : scope;
+    const connectionError = owner === "longbridge" && /长桥(?:尚未|未)连接/.test(errors[0].error);
+    if (connectionError && state.longbridgeConnected) return;
+    const message = errors.map(r => `${brokerName(r.broker)}：${r.broker === "longbridge" ? longbridgeSyncMessage(r.error) : r.error}`);
+    setSystemMessage(message.join("；"), "error", connectionError ? "longbridge-connect" : owner);
+  } catch (error) { setSystemMessage(error.message, "error", scope); }
+  finally {
+    brokers.forEach(b => state.brokerBusy.delete(b));
+    renderBrokerOverview();
+    updateAgentSubmitState();
+  }
 }
 
 function renderBrokerAccountCard(portfolio) {
@@ -1342,34 +1510,30 @@ function brokerPositionDetails(position, open) {
 
 async function refreshPortfolio() {
   if (api.brokers) return refreshBrokerScope(state.brokerScope);
-  if (state.busy) return;
-  setBusy(true);
+  if (brokerIsBusy("longbridge")) return;
+  state.brokerBusy.add("longbridge");
   try {
+    renderBrokerOverview();
+    updateAgentSubmitState();
     const result = await api.refreshPortfolio();
     if (!result.ok) {
       setSystemMessage(
         result.status?.detail || result.status?.message || result.error || "持仓同步失败",
-        "error",
+        "error", "longbridge",
       );
     }
   } catch (error) {
-    setSystemMessage(error.message || "持仓同步失败", "error");
+    setSystemMessage(error.message || "持仓同步失败", "error", "longbridge");
   } finally {
-    setBusy(false);
+    state.brokerBusy.delete("longbridge");
+    renderBrokerOverview();
+    updateAgentSubmitState();
   }
 }
 
-function setBusy(value) {
-  state.busy = value;
-  elements.connect.disabled = value;
-  elements.refresh.disabled = value;
-  updateAgentSubmitState();
-  renderAgentSessions();
-}
-
 function setPortfolio(portfolio) {
-  const previousSnapshot = state.portfolio?.syncedAt ?? null;
-  const nextSnapshot = portfolio?.syncedAt ?? null;
+  const previousSnapshot = state.portfolio?.snapshotKey ?? state.portfolio?.syncedAt ?? null;
+  const nextSnapshot = portfolio?.snapshotKey ?? portfolio?.syncedAt ?? null;
   if (previousSnapshot && previousSnapshot !== nextSnapshot) {
     invalidateAgentRuns("账户快照已更新，旧结论仅保留用于回看。", {
       preserveActiveRequest: Boolean(state.activeRequestId),
@@ -1382,6 +1546,7 @@ function setPortfolio(portfolio) {
     state.selectedSymbol = portfolio.positions[0]?.symbol ?? null;
   }
   renderPortfolio();
+  window.cockpitOverview?.accountChanged();
   renderAgentContext();
   updateAgentSubmitState();
   syncTechnicalLinkageEditorFromContext();
@@ -1395,11 +1560,10 @@ function renderPortfolio() {
   }
 
   renderPortfolioTrustUi(portfolio);
-  elements.positionCount.textContent = String(portfolio.positions.length);
   const groups = Object.entries(portfolio.groupExposure).sort((a, b) => b[1] - a[1]);
   elements.portfolioFoot.innerHTML = `
-    <div><span>TOP 1</span><strong>${percent(portfolio.totals.top1Weight)}</strong></div>
-    <div><span>TOP 5</span><strong>${percent(portfolio.totals.top5Weight)}</strong></div>
+    <div><span>最大单项权重</span><strong>${percent(portfolio.totals.top1Weight)}</strong></div>
+    <div><span>前五合计权重</span><strong>${percent(portfolio.totals.top5Weight)}</strong></div>
     <div><span>最大主题</span><strong>${groups[0] ? `${esc(groups[0][0])} ${percent(groups[0][1])}` : "—"}</strong></div>
     <div><span>现金</span><strong>${percent(portfolio.totals.cashRatio)}</strong></div>`;
   renderPositions();
@@ -1483,6 +1647,7 @@ function refreshPortfolioTrustUi() {
   if (!state.portfolio) return;
   renderBrokerOverview();
   renderPortfolioTrustUi(state.portfolio);
+  window.cockpitOverview?.checkAccountAge();
   renderAgentContext();
   refreshCurrentRunTrustUi();
 }
@@ -1674,16 +1839,16 @@ function clearPortfolioUI() {
     <p>券商连接仅提供账户与行情查询；本机 Codex 工具权限独立管理。真实交易请到券商确认。</p>
   </div>`;
   elements.positionList.replaceChildren();
+  updatePositionPages();
   elements.positionCount.textContent = "0";
-  elements.portfolioFoot.innerHTML = `<div><span>TOP 1</span><strong>—</strong></div>
-    <div><span>TOP 5</span><strong>—</strong></div>
+  elements.portfolioFoot.innerHTML = `<div><span>最大单项权重</span><strong>—</strong></div>
+    <div><span>前五合计权重</span><strong>—</strong></div>
     <div><span>最大主题</span><strong>—</strong></div>
     <div><span>现金</span><strong>—</strong></div>`;
   updateSelectedMapping();
-  state.currentRun = null;
-  state.activeRequestId = null;
-  state.runsById.clear();
-  elements.agentThread.innerHTML = AGENT_WELCOME_HTML;
+  // Empty broker scopes are independent of the active thread, including
+  // history, pending tasks and cached free-research answers.
+  refreshCurrentRunTrustUi();
 }
 
 function invalidateAgentRuns(message, { preserveActiveRequest = false } = {}) {
@@ -1695,7 +1860,7 @@ function invalidateAgentRuns(message, { preserveActiveRequest = false } = {}) {
     button.disabled = true;
     button.textContent = "快照已失效 · 请重新运行";
   });
-  if (state.runsById.size && message) {
+  if (state.runsById.size && message && !["chat", "review"].includes(state.analysisScope)) {
     const previous = elements.agentThread.querySelector("[data-agent-invalidation]");
     if (previous) previous.querySelector("[data-invalidation-message]").textContent = message;
     else elements.agentThread.insertAdjacentHTML(
@@ -1705,13 +1870,37 @@ function invalidateAgentRuns(message, { preserveActiveRequest = false } = {}) {
   }
 }
 
-function renderPositions() {
-  const expanded = new Set([...elements.positionList.querySelectorAll(".broker-position-details[open]")].map((node) => node.dataset.position));
+function updatePositionPages() {
+  const list = elements.positionList;
+  const max = list.scrollHeight - list.clientHeight;
+  $(".position-pages").hidden = max <= 1 || !list.clientHeight;
+  $("#position-prev").disabled = list.scrollTop < 1;
+  $("#position-next").disabled = list.scrollTop >= max - 1;
+}
+
+function renderPositions({ reset = false } = {}) {
+  const list = elements.positionList;
+  const sameScope = list.dataset.scope === state.brokerScope;
+  const expanded = new Set(sameScope
+    ? [...list.querySelectorAll(".broker-position-details[open]")].map((node) => node.dataset.position)
+    : []);
+  // A refresh may reorder rows by value. Keep the visible holding (or its
+  // expanded details) at the same offset, without focusing a different pane.
+  const keepPlace = sameScope && !reset && list.clientHeight;
+  const focused = keepPlace && list.contains(document.activeElement)
+    ? document.activeElement.closest("[data-position]") : null;
+  const bounds = list.getBoundingClientRect();
+  const visible = node => node.getBoundingClientRect().bottom > bounds.top && node.getBoundingClientRect().top < bounds.bottom;
+  const anchor = keepPlace && list.scrollTop > 0
+    ? (focused && visible(focused) ? focused : [...list.children].find(visible)) : null;
+  const offset = anchor?.getBoundingClientRect().top;
   const positions = state.portfolio?.positions ?? [];
   const filtered = positions.filter((position) =>
-    !state.filter || `${position.symbol} ${position.name}`.toUpperCase().includes(state.filter),
+    !state.filter || `${position.symbol} ${position.ticker} ${position.name}`.toUpperCase().includes(state.filter),
   );
-  elements.positionList.innerHTML = filtered.map((position) => {
+  list.dataset.scope = state.brokerScope;
+  elements.positionCount.textContent = state.filter ? `${filtered.length}/${positions.length}` : String(positions.length);
+  list.innerHTML = filtered.map((position) => {
     const selected = position.symbol === state.selectedSymbol;
     const changeClass = tone(position.changePercent);
     const pnlClass = tone(position.pnlPercent);
@@ -1725,12 +1914,24 @@ function renderPositions() {
     const costDisplay = costAvailable
       ? `<span>成本 ${number(position.costPrice)}</span>`
       : `<span class="cost-basis-missing" title="${esc(costLimitation)}" aria-label="${esc(costLimitation)}">成本 未提供</span>`;
-    return `<button class="position-row ${selected ? "selected" : ""}" type="button" data-symbol="${esc(position.symbol)}" aria-pressed="${selected}">
-      <span class="position-id"><i class="ticker">${esc(position.ticker.slice(0, 4))}</i><span><strong>${esc(position.ticker)}</strong><small>${esc(position.name)} <span class="broker-badge">${esc(brokerName(position.broker))}</span></small></span></span>
+    return `<button class="position-row ${selected ? "selected" : ""}" type="button" data-symbol="${esc(position.symbol)}" data-position="${esc(position.positionId ?? position.symbol)}" aria-pressed="${selected}">
+      <span class="position-id" title="${esc(position.ticker)} · ${esc(position.name)} · ${esc(brokerName(position.broker))}"><i class="ticker">${esc(position.ticker.slice(0, 4))}</i><span><strong>${esc(position.ticker)}</strong><small>${esc(position.name)} <span class="broker-badge">${esc(brokerName(position.broker))}</span></small></span></span>
       <span class="position-price"><strong>${position.broker === "multiple" ? money(position.marketValueBase, "USD") : price(position.lastPrice, position.currency)}</strong><small class="${changeClass}">${position.broker === "multiple" ? "合计市值 · 分账户报价" : `${signedPercent(position.changePercent)}${session ? ` · ${esc(session)}` : ""}`}</small></span>
       <span class="position-meta"><span>Q ${number(position.quantity)}</span>${costDisplay}<span>权重 ${percent(position.weight)}</span><span class="${pnlClass}">${signedPercent(position.pnlPercent)}</span></span>
     </button>${brokerPositionDetails(position, expanded.has(position.positionId ?? position.symbol))}`;
-  }).join("");
+  }).join("") || (positions.length ? '<p class="position-empty">没有匹配项，清空搜索可查看全部持仓。</p>'
+    : state.portfolio ? '<p class="position-empty">当前快照无持仓。</p>' : "");
+  const replacement = old => [...list.children].find(node => node.tagName === old.tagName && node.dataset.position === old.dataset.position);
+  if (reset || !sameScope) list.scrollTop = 0;
+  if (anchor) {
+    const current = replacement(anchor);
+    if (current) list.scrollTop += current.getBoundingClientRect().top - offset;
+  }
+  if (focused) {
+    const current = replacement(focused);
+    (current?.querySelector("summary") ?? current)?.focus({ preventScroll: true });
+  }
+  updatePositionPages();
 }
 
 async function loadTechnicalRadar() {
@@ -2257,6 +2458,7 @@ async function openTechnicalRadarSymbol(value) {
   renderAgentContext();
   invalidateAgentRuns("技术雷达已切换候选标的，请重新运行 Agent。 ");
   try {
+    if (await window.cockpitOverview?.showChart() === false) return;
     await api.tv.loadSymbol(technicalRadarTvSymbol(symbol));
     setSystemMessage(`${symbol} 已切换到 TradingView 与候选分析`);
   } catch (error) {
@@ -2304,13 +2506,21 @@ function radarFiniteInteger(value) {
 }
 
 function selectPosition(symbol) {
+  // Selecting a holding must not replace the focused button or fold details.
+  // Clicking in the overview can reveal a row below the fold in the sidebar.
+  for (const row of elements.positionList.querySelectorAll(".position-row")) {
+    const selected = row.dataset.symbol === symbol;
+    row.classList.toggle("selected", selected);
+    row.setAttribute("aria-pressed", String(selected));
+    if (selected) row.scrollIntoView({ block: "nearest", container: "nearest" });
+  }
   if (state.selectedSymbol === symbol) return;
   state.selectedSymbol = symbol;
+  window.cockpitOverview?.accountChanged();
   if (state.analysisScope === "position") {
     state.currentRun = null;
     invalidateAgentRuns();
   }
-  renderPositions();
   renderAgentContext();
   updateSelectedMapping();
   setTechnicalLinkageEditorSymbol(symbol, { force: true });
@@ -2335,15 +2545,16 @@ function updateSelectedMapping() {
 
 async function syncSelectedToTv() {
   const position = selectedPosition();
-  if (!position) return;
+  if (!position?.tvSymbol || position.instrumentType === "option") return;
   elements.syncTv.disabled = true;
   try {
+    if (await window.cockpitOverview?.showChart() === false) return;
     await api.tv.loadSymbol(position.tvSymbol);
     setSystemMessage(`${position.symbol} 已显式同步到 TradingView`);
   } catch (error) {
     setSystemMessage(error.message || "同步 TradingView 失败", "error");
   } finally {
-    elements.syncTv.disabled = false;
+    updateSelectedMapping();
   }
 }
 
@@ -2373,7 +2584,6 @@ function renderAgentContext() {
     const research = ensureSessionView(state.activeSessionId).researchContext;
     elements.agentContext.innerHTML = `
       <div><span>研究范围</span><strong>${research?.researchThesisId ? `${esc(research.name || "已关联研究主线")} · 最新已保存版本` : "自由研究 · 无需账户快照"}</strong></div>
-      <div><span>工具边界</span><strong>以当前对话工具状态为准</strong></div>
       <div><span>账户数据</span><strong>需要组合或仓位分析时，请切换对应范围</strong></div>`;
     return;
   }
@@ -2410,13 +2620,21 @@ function appendContextDirty() {
 async function submitAgentTask(event) {
   event.preventDefault();
   closePromptSuggestions();
+  if (state.queuedChat) return;
+  // requestSubmit() (including the keyboard shortcut) can fire even with
+  // a disabled submit button. Recheck the same guard and pinned evidence.
+  if (elements.agentSubmit) {
+    updateAgentSubmitState();
+    if (elements.agentSubmit.disabled) return;
+  }
   const scope = state.analysisScope;
   if (!["chat", "review"].includes(scope) && !state.portfolio) {
     setSystemMessage("该分析范围需要先连接券商并同步真实组合；无需账户的问题可切换“自由研究”。", "warning");
     return;
   }
-  if (!state.codexAvailable) {
-    setSystemMessage("当前对话的研究运行时或只读隔离尚未就绪；请查看上方状态，或新建受限研究对话。", "warning");
+  const canQueue = scope === "chat" && chatCanQueue();
+  if (!state.codexAvailable && !canQueue) {
+    setSystemMessage("当前对话暂时无法发送，请在系统状态中查看连接情况。", "warning");
     return;
   }
   const reviewContext = ensureSessionView(state.activeSessionId).reviewContext;
@@ -2462,7 +2680,7 @@ async function submitAgentTask(event) {
   // The prepared-review entry points create and bind the independent Codex
   // thread. Once the user is inside it, ordinary follow-ups must stay in that
   // same thread so its review context and prior answer remain conversational.
-  startAgentOperation({
+  const request = {
     scope,
     targetSymbol,
     task,
@@ -2491,7 +2709,18 @@ async function submitAgentTask(event) {
       : scope === "chat" && researchContext?.researchThesisId
         ? { researchThesisId: researchContext.researchThesisId, researchIntent: "discuss" }
         : {},
-  });
+  };
+  const attached = ensureSessionView(state.activeSessionId).overview;
+  if (attached) {
+    if (!window.cockpitOverview?.canSend(attached) || canQueue) {
+      setSystemMessage("请核对盘面附件和对话状态后发送。", "warning");
+      return;
+    }
+    request.requestExtras.overview = attached.reference;
+    request.targetLabel = attached.reference.kind === "holdings" ? "持仓" : scope === "portfolio" ? "盘面与持仓" : "全球盘面";
+  }
+  if (canQueue) queueChatOperation(request);
+  else startAgentOperation(request);
 }
 
 async function submitPreparedResearchAnalysis(detail) {
@@ -2678,7 +2907,9 @@ function startAgentOperation({
             ? "正在引用冻结的盲态结论并汇总周期结果…"
             : "正在建立时间防火墙并汇总截止点以前的证据…"
         : "正在汇总已关联订单、成交、财报事件与事前记录…"
-      : "正在获取长桥日线并计算 EMA、Fib 与组合风险…",
+      : requestExtras.overview?.kind === "market"
+        ? "正在核对本轮盘面与所选账户的持仓快照…"
+        : "正在核对所选账户的持仓数据与组合风险…",
     task,
     streamText: "",
     finalText: "",
@@ -2698,6 +2929,7 @@ function startAgentOperation({
   elements.agentInput.value = "";
   const sessionView = ensureSessionView(threadId);
   sessionView.draft = "";
+  if (requestExtras.overview) sessionView.overview = null;
   sessionView.transcript.push({ role: "user", text: task });
   const session = state.agentSessions.find((item) => item.id === threadId);
   if (session && ["新对话", "交易驾驶舱 Agent"].includes(session.name)) {
@@ -3024,6 +3256,7 @@ function isRunStale(run, now = Date.now()) {
   if (!run?.context) return true;
   const runScope = run.context.scope ?? (run.context.symbol ? "position" : "portfolio");
   if (runScope === "review") return reviewRunEvidenceStale(run);
+  if (run.context.marketOverview && window.cockpitOverview?.outdated(run.context.marketOverview, now)) return true;
   if (runScope === "chat") return state.analysisScope !== "chat";
   if (!state.portfolio) return true;
   const activeTarget = state.analysisScope === "position"
@@ -3032,13 +3265,15 @@ function isRunStale(run, now = Date.now()) {
       ? normalizeCandidateSymbol(state.candidateSymbol)
       : null;
   const runTarget = run.context.symbol ? normalizeCandidateSymbol(run.context.symbol) : null;
-  const snapshotMatches = state.portfolio.syncedAt === run.context.snapshotAt
+  const snapshotMatches = (!run.context.brokerScope || run.context.brokerScope === state.brokerScope)
+    && (!run.context.brokerSnapshotKey || run.context.brokerSnapshotKey === state.portfolio.snapshotKey)
+    && state.portfolio.syncedAt === run.context.snapshotAt
     && state.portfolio.valuationSchemaVersion === run.context.valuationSchemaVersion;
   const trust = portfolioTrustSnapshot(state.portfolio, now);
   return state.analysisScope !== runScope
     || (runScope !== "portfolio" && activeTarget !== runTarget)
     || !snapshotMatches
-    || !trust.freshForSizing
+    || (runScope === "portfolio" && run.context.marketOverview ? trust.state !== "fresh" : !trust.freshForSizing)
     || (runScope === "candidate" && candidateSizingExpired(run.risk, now));
 }
 
@@ -3238,6 +3473,7 @@ function createOperationNode(operation) {
 }
 
 async function cancelAgentTask() {
+  if (state.queuedChat) { cancelQueuedChat(); updateAgentSubmitState(); return; }
   const operation = activeOperationForThread(state.activeSessionId);
   if (!operation) return;
   elements.agentCancel.disabled = true;
@@ -3295,6 +3531,8 @@ function renderAgentRun(run, { stale = false } = {}) {
       ? run.context?.reviewPhasePersistence === "failed"
         ? "分析已返回，但没有写入不可变审计台账；该结果不能登记验证草案，请重新运行。"
         : "关联订单的证据版本已经变化；此结果已标记为历史产物，请基于最新关联完整重跑。"
+      : run.context?.marketOverview
+        ? "盘面、账户或分析范围已变化，以下保留当时的判断，仅供回看。"
       : run.context?.scope === "chat"
         ? "分析范围已切换；这条自由研究结论保留在原对话中供回看。"
       : "账户快照、仓位裁决有效期或分析选择已失效；此结果仅供回看，不能保存为当前计划。"}</span></div>`);
@@ -3318,7 +3556,12 @@ function renderAgentRun(run, { stale = false } = {}) {
         : "本轮讨论已保留在当前对话中，不会自动改写研究记录。"}</p>
     <button class="save-plan" type="button" data-open-research="${esc(run.context.researchThesisId)}">查看研究记录${run.context.researchProposalId ? "与草案" : ""}</button>
   </article>` : "";
-  wrapper.innerHTML = `${notices.join("")}${conclusion}${research}${learning}${adjudication}${structured}`;
+  const model = run.modelAnalysis?.modelRequest;
+  const modelLabel = model ? `<div class="ov-model">本轮请求 ${esc(model.model)} · ${esc(model.effort)}
+    ${model.rerouted ? `<strong>服务改派至 ${esc(model.reroutedTo || "其他模型")}，推理强度未确认</strong>` : ""}
+    ${model.newerWithoutXhigh ? `<span>${esc(model.newerWithoutXhigh)} 暂不支持 xhigh</span>` : ""}</div>` : "";
+  const overviewLabel = run.context?.marketOverview ? window.cockpitOverview?.receipt(run) ?? "" : "";
+  wrapper.innerHTML = `${notices.join("")}${modelLabel}${overviewLabel}${conclusion}${research}${learning}${adjudication}${structured}`;
   const response = wrapper.querySelector(".model-response");
   if (response) {
     if (window.CockpitMarkdown?.renderMarkdown) {
@@ -3409,13 +3652,15 @@ function conclusionCard(run) {
     ? `<span>首响应 ${number(Number(firstActivity) / 1000, 1)}s</span>`
     : "";
   return `<article class="agent-card conclusion-card">
-    <div class="agent-card-head"><span>CODEX ANALYSIS</span><strong>${esc(run.state)} · ${number(elapsed / 1000, 1)}s</strong></div>
+    <div class="agent-card-head"><span>${run.context?.scope === "review" ? "复盘分析" : run.context?.marketOverview ? "盘面分析" : "AI 研究"}</span><strong>${esc(({ RESEARCH_READY: "已完成", REVIEW_READY: "已完成", PARTIAL_REVIEW: "部分证据", DEGRADED: "证据不足" })[run.state] ?? run.state)} · ${number(elapsed / 1000, 1)} 秒</strong></div>
     <div class="agent-card-body">
       <h3>${esc(run.conclusion.headline)}</h3>
       <div class="model-response"></div>
       <span class="posture">${esc(run.conclusion.posture)}</span>
       ${evidencePassport(model)}
-      <div class="workspace-meta"><span>PERSISTENT</span><span>${esc(model?.threadId?.slice(0, 12) ?? "THREAD")}</span>${firstActivityMeta}<span>${number(completedToolEvents.length, 0)} TOOL EVENTS</span>${toolLabels}</div>
+      <details class="ov-runtime"><summary>对话与工具详情</summary>
+        <div class="workspace-meta"><span>${esc(model?.threadId?.slice(0, 12) ?? "对话")}</span>${firstActivityMeta}<span>${number(completedToolEvents.length, 0)} 次工具调用</span>${toolLabels}</div>
+      </details>
     </div>
   </article>`;
 }
@@ -4154,13 +4399,11 @@ function renderStorageHealth(health) {
   }
   chip.hidden = !degraded && !recovered;
   chip.style.display = chip.hidden ? "none" : "";
-  chip.textContent = degraded ? "本机存储降级" : "存在待恢复副本";
-  chip.title = [
-    degraded ? "部分本机加密状态未能读取或保存；未确认保存的更改不应视为已持久化。" : "存在原始恢复副本；请核对恢复状态，不会把空状态当作原记录。",
-    ...stores.map((item) => `${item.file ?? "业务存储"} · ${item.state ?? "未知"}${item.errorCode ? ` · ${item.errorCode}` : ""}${item.lastSavedAt ? ` · 最近保存 ${item.lastSavedAt}` : ""}${item.recoveryAvailable ? " · 有恢复副本" : ""}`),
-  ].join("\n");
+  chip.textContent = degraded ? "本机保存异常" : "存在待恢复副本";
+  chip.title = degraded ? "部分资料未能确认读取或保存，请在系统状态中查看详情。"
+    : "有待核对的恢复副本，请在系统状态中查看详情。";
   const key = JSON.stringify([degraded, recovered, stores.map((item) => [item.file, item.state, item.errorCode])]);
-  if (degraded && key !== state.storageHealthKey) setSystemMessage("本机存储降级：请查看状态提示；本次未确认保存的变更不会冒充已落盘。", "warning");
+  if (degraded && key !== state.storageHealthKey) setSystemMessage("本机保存出现问题，请查看系统状态；未确认保存的内容请先保留。", "warning");
   state.storageHealthKey = key;
 }
 
@@ -4177,6 +4420,7 @@ function isLongbridgeConnectionStatus(status) {
 
 function setLongbridgeStatus(status) {
   if (!isLongbridgeConnectionStatus(status)) return;
+  state.longbridgeStatus = status;
   const connectedStates = new Set([
     "connected",
     "ready",
@@ -4184,14 +4428,24 @@ function setLongbridgeStatus(status) {
     "service_degraded",
     "syncing",
   ]);
-  const connected = connectedStates.has(status.state);
+  const lb = state.brokers?.longbridge;
   state.longbridgeReauthRequired = status.state === "scope_upgrade_required"
     || status.state === "reauth_required";
+  const connected = connectedStates.has(status.state)
+    || Boolean(lb?.connected && !state.longbridgeReauthRequired && status.state !== "disconnected");
+  state.longbridgeConnected = connected;
+  const connecting = lb?.connecting || state.longbridgeConnecting && !lb?.syncing && !connected;
+  const message = connecting
+    ? status.state === "awaiting_auth" ? "等待长桥浏览器授权" : "正在连接长桥"
+    : connected && lb?.error ? "长桥已连接 · 持仓同步失败"
+      : connected && !connectedStates.has(status.state) ? "长桥已连接 · 查询权限"
+        : status.message || (connected ? "长桥已连接" : "长桥未连接");
   elements.longbridgeChip.className = `status-chip ${connected ? "connected" : ""}`;
-  elements.longbridgeChip.innerHTML = `<i></i>${esc(status.message || (connected ? "长桥已连接" : "长桥未连接"))}`;
-  elements.connect.textContent = state.longbridgeReauthRequired
+  elements.longbridgeChip.innerHTML = `<i></i>${esc(message)}`;
+  elements.connect.textContent = connecting ? "连接中" : state.longbridgeReauthRequired
     ? "升级只读授权"
     : connected ? "长桥已连接" : "连接长桥";
+  if (connected && !connecting && state.systemMessageOwner === "longbridge-connect") setSystemMessage("长桥已连接");
 }
 
 function agentNetworkModeLabel(mode) {
@@ -4291,68 +4545,81 @@ async function saveAgentNetworkPreferences(event) {
   }
 }
 
+function chatReadinessForStatus(status) {
+  const network = agentNetworkRuntimeView(status?.network);
+  const verified = status?.ready === true && status?.readOnlyGuardReady === true
+    && status?.readOnlyGuard?.ready !== false && status?.researchMode?.available !== false && !network?.blocked;
+  if (verified && (!status?.chatReadiness || status.chatReadiness.state === "ready")) return { state: "ready", canQueue: false };
+  if (network?.blocked || status?.available === false) return { state: "unavailable", canQueue: false };
+  if (["blocked", "unavailable"].includes(status?.chatReadiness?.state)) return { state: status.chatReadiness.state, canQueue: false };
+  const checking = status?.readOnlyGuardDiagnostic?.state === "checking";
+  if (status?.chatReadiness?.state === "preparing" || checking || status?.available === true && status?.ready !== true) {
+    return { state: "preparing", canQueue: status?.chatReadiness?.state === "preparing" && status.chatReadiness.canQueue === true };
+  }
+  return { state: status?.chatReadiness?.state === "unavailable" ? "unavailable" : "blocked", canQueue: false };
+}
+
 function setCodexStatus(status) {
   state.codexStatus = status;
+  if (elements.modelPolicy) elements.modelPolicy.textContent = status?.modelPolicy?.selection === "latest_xhigh"
+    ? "最新可用 · xhigh" : "研究与交流";
   state.codexRuntimeAvailable = status?.available === true;
   state.agentNetworkRuntime = status?.network ?? null;
   const network = agentNetworkRuntimeView(state.agentNetworkRuntime);
-  const researchMode = status?.researchMode;
-  const restricted = researchMode?.kind === "restricted";
-  const readOnlyGuardReady = status?.readOnlyGuardReady === true
-    && status?.readOnlyGuard?.ready !== false;
-  state.codexAvailable = status?.ready === true && readOnlyGuardReady
-    && researchMode?.available !== false && !network?.blocked;
-  elements.codexBadge.textContent = state.codexAvailable
-    ? restricted ? "CODEX LIMITED" : "CODEX READY"
-    : status?.ready === true && !readOnlyGuardReady
-      ? "CODEX GUARD"
-      : network?.blocked ? "CODEX NETWORK"
-      : state.codexRuntimeAvailable ? "CODEX STARTING" : "CODEX OFF";
-  elements.codexBadge.classList.toggle("unavailable", !state.codexRuntimeAvailable || Boolean(network?.blocked));
-  elements.codexBadge.classList.toggle("starting", state.codexRuntimeAvailable && !state.codexAvailable && !network?.blocked);
-  elements.codexBadge.classList.toggle("limited", state.codexAvailable && restricted);
-  elements.codexBadge.title = state.codexAvailable
-    ? restricted
-      ? "研究可用·外部工具受限；本对话关闭外部 MCP / Apps，Skills、Web、项目文件与驾驶舱只读券商数据仍可使用"
-      : `持久项目：${status?.workspaceDirectory ?? "stock_agent"}；Codex App Server 已就绪；交易写工具与破坏性 App 动作被禁用`
-    : status?.ready === true && !readOnlyGuardReady
-      ? "券商交易写工具尚未完成隔离；Agent 已停止启动分析，持仓刷新与看盘不受影响"
-    : network?.blocked ? network.message
-    : state.codexRuntimeAvailable
-      ? "Codex App Server 正在恢复持久项目线程"
-      : "未检测到本机 Codex 运行时";
+  const restricted = status?.researchMode?.kind === "restricted";
+  const readiness = chatReadinessForStatus(status);
+  state.chatReadiness = readiness;
+  state.codexAvailable = readiness.state === "ready";
+  const intent = state.chatReplacementIntent;
+  if (intent && intent.epoch === (state.queueIntentEpoch ?? 0) && !intent.consumed
+    && status?.threadId && (!state.activeSessionId || status.threadId === state.activeSessionId)
+    && (!intent.threadId || intent.threadId === status.threadId)) {
+    if (status.chatReadiness?.state === "preparing" && status.chatReadiness.canQueue === true) {
+      intent.threadId = status.threadId;
+      intent.preparationObserved = true;
+    } else if (readiness.state !== "preparing" && !status.chatReadiness?.replacement) state.chatReplacementIntent = null;
+  }
+  const blocked = readiness.state === "blocked" || readiness.state === "unavailable";
+  const diagnostic = status?.readOnlyGuardDiagnostic ?? status?.readOnlyGuard?.diagnostic;
+  if (blocked && state.queuedChat && !state.sessionsLoading
+    && (!state.queuedChat.threadId || status?.threadId === state.queuedChat.threadId)) cancelQueuedChat();
+  elements.codexBadge.textContent = state.codexAvailable ? "可以交流" : blocked ? "暂时无法发送" : "正在准备";
+  elements.codexBadge.classList.toggle("unavailable", blocked);
+  elements.codexBadge.classList.toggle("starting", readiness.state === "preparing");
+  elements.codexBadge.classList.toggle("limited", false);
+  elements.codexBadge.title = state.codexAvailable ? "可以直接输入问题。连接与工具设置见系统状态。"
+    : blocked ? "当前对话暂时无法发送，详情见系统状态。" : "正在连接，您可以先输入。";
   if (elements.agentAvailability) {
-    const diagnostic = status?.readOnlyGuardDiagnostic ?? status?.readOnlyGuard?.diagnostic;
-    const blocked = !readOnlyGuardReady && (status?.ready === true || Boolean(diagnostic));
-    elements.agentAvailability.hidden = !blocked && !network?.blocked && !(state.codexAvailable && restricted);
-    elements.agentAvailability.textContent = [
-      blocked ? diagnostic
-        ? `${diagnostic.title}：${diagnostic.message}${diagnostic.tools?.length ? ` 涉及工具：${diagnostic.tools.slice(0, 4).map(item => `${item.server}/${item.tool}`).join("、")}。` : ""} 持仓刷新与看盘仍可使用；请勿关闭防护。`
-        : "Agent 暂停：券商写工具只读隔离尚未通过。请先点“重新检查只读隔离”；若仍失败，查看系统状态。持仓刷新与看盘仍可使用，请勿关闭防护。" : "",
-      blocked && !restricted ? "也可新建受限研究对话：仅该新对话关闭外部 MCP / Apps，保留 Skills、Web、项目文件及驾驶舱提供的只读券商数据；原对话保留。" : "",
-      state.codexAvailable && restricted ? "研究可用·外部工具受限。本对话的外部 MCP / Apps 已关闭；Skills、Web、项目文件及驾驶舱提供的只读券商数据仍可使用。可继续聊天，或新建完整工具对话重新核验；原对话保留。这不表示券商账户断开。" : "",
-      network?.blocked ? `网络配置需检查：${network.message}` : "",
-    ].filter(Boolean).join(" ");
-    if (elements.agentGuardActions) {
-      elements.agentGuardActions.hidden = !blocked && !restricted;
-      elements.agentGuardRecheck.disabled = state.guardRepairBusy === true || diagnostic?.state === "checking"
-        || typeof api.recheckAgentReadOnlyGuard !== "function";
-      elements.agentGuardRecheck.textContent = state.guardRepairBusy || diagnostic?.state === "checking"
-        ? "正在检查…" : "重新检查只读隔离";
-      elements.agentGuardNewSession.hidden = diagnostic?.action !== "new_session";
-      elements.agentGuardNewSession.disabled = state.guardRepairBusy === true || state.sessionsLoading === true;
-      if (elements.agentRestrictedSession) {
-        elements.agentRestrictedSession.hidden = !blocked || restricted;
-        elements.agentRestrictedSession.disabled = state.guardRepairBusy === true || state.sessionsLoading === true
-          || diagnostic?.state === "checking"
-          || typeof api.agentSessions?.create !== "function";
-      }
-      if (elements.agentFullSession) {
-        elements.agentFullSession.hidden = !restricted || researchMode?.recoveryAction !== "new_full_session";
-        elements.agentFullSession.disabled = state.guardRepairBusy === true || state.sessionsLoading === true
-          || diagnostic?.state === "checking"
-          || typeof api.agentSessions?.create !== "function";
-      }
+    elements.agentAvailability.hidden = !blocked && !state.queuedChat;
+    elements.agentAvailability.textContent = blocked ? "当前对话暂时无法发送，请在系统状态中查看连接情况。"
+      : state.queuedChat ? "消息已排队，连接就绪后发送；可取消。" : "";
+  }
+  if (elements.agentGuardDetails) elements.agentGuardDetails.hidden = !blocked;
+  if (elements.agentModeDetail) elements.agentModeDetail.textContent = restricted
+    ? "当前对话：基础研究。外部 MCP / Apps 已关闭，本地 Skills、网页和文件能力按原配置保留。"
+    : "当前对话：完整工具研究。工具须通过本对话的只读核验后使用。";
+  if (elements.agentDiagnosticDetail) elements.agentDiagnosticDetail.textContent = [
+    diagnostic ? `${diagnostic.title ?? "连接检查"}：${diagnostic.message ?? "尚待核验"}` : "尚无本对话的核验详情。",
+    ...(diagnostic?.tools ?? []).slice(0, 4).map(item => `${item.server}/${item.tool}`),
+    network?.blocked ? network.message : "",
+  ].filter(Boolean).join(" ");
+  if (elements.agentGuardActions) {
+    // These controls live inside collapsed system-status details. A ready
+    // basic conversation is ordinary chat, not a warning in front of input.
+    elements.agentGuardActions.hidden = !blocked && !restricted && readiness.state !== "preparing";
+    elements.agentGuardRecheck.disabled = state.guardRepairBusy === true || readiness.state === "preparing"
+      || typeof api.recheckAgentReadOnlyGuard !== "function";
+    elements.agentGuardRecheck.textContent = state.guardRepairBusy || readiness.state === "preparing" ? "正在检查…" : "重新检查连接";
+    elements.agentGuardNewSession.hidden = diagnostic?.action !== "new_session";
+    elements.agentGuardNewSession.disabled = state.guardRepairBusy === true || state.sessionsLoading === true;
+    if (elements.agentRestrictedSession) {
+      elements.agentRestrictedSession.hidden = !blocked || restricted;
+      elements.agentRestrictedSession.disabled = state.guardRepairBusy === true || state.sessionsLoading === true || readiness.state === "preparing"
+        || typeof api.agentSessions?.create !== "function";
+    }
+    if (elements.agentFullSession) {
+      elements.agentFullSession.hidden = !restricted || status?.researchMode?.recoveryAction !== "new_full_session";
+      elements.agentFullSession.disabled = state.guardRepairBusy === true || state.sessionsLoading === true || readiness.state === "preparing";
     }
   }
   renderAgentNetworkPreferences();
@@ -4381,16 +4648,81 @@ async function recheckAgentReadOnlyGuard() {
   }
 }
 
+function chatCanQueue() {
+  const provisioning = state.agentSessions?.some(session => session.id === state.activeSessionId && session.provisioning);
+  return !state.queuedChat && (state.chatReadiness?.state === "preparing" && state.chatReadiness.canQueue === true || provisioning === true);
+}
+
+function queueChatOperation(request) {
+  if (state.queuedChat || request.scope !== "chat" || !chatCanQueue()) return false;
+  state.queuedChat = { request, threadId: state.activeSessionId ?? null, epoch: state.queueIntentEpoch ?? 0 };
+  if (state.activeSessionId) ensureSessionView(state.activeSessionId).draft = "";
+  elements.agentInput.value = "";
+  elements.agentAvailability.hidden = false;
+  elements.agentAvailability.textContent = "消息已排队，连接就绪后发送；可取消。";
+  updateAgentSubmitState();
+  return true;
+}
+
+function cancelQueuedChat() {
+  const queued = state.queuedChat;
+  if (!queued) return false;
+  state.queuedChat = null;
+  const sameThread = (queued.threadId ?? null) === (state.activeSessionId ?? null);
+  const view = queued.threadId ? ensureSessionView(queued.threadId) : null;
+  const draft = sameThread ? elements.agentInput.value : view?.draft ?? "";
+  const restored = [queued.request.task, draft].filter(Boolean).join("\n\n");
+  if (view) view.draft = restored;
+  if (sameThread) elements.agentInput.value = restored;
+  if (elements.agentAvailability) {
+    elements.agentAvailability.hidden = state.chatReadiness?.state === "ready";
+    elements.agentAvailability.textContent = elements.agentAvailability.hidden ? "" : "待发送消息已取消，内容保留为草稿。";
+  }
+  return true;
+}
+
+function flushQueuedChat() {
+  const queued = state.queuedChat;
+  if (!queued || !state.codexAvailable || state.sessionsLoading || !state.activeSessionId) return;
+  if (queued.epoch !== (state.queueIntentEpoch ?? 0)) { cancelQueuedChat(); return; }
+  if (queued.threadId == null) {
+    if (state.codexStatus?.threadId !== state.activeSessionId) return;
+    queued.threadId = state.activeSessionId;
+  }
+  if (queued.threadId === state.activeSessionId && state.analysisScope !== "chat") { cancelQueuedChat(); return; }
+  if (queued.threadId !== state.activeSessionId
+    || state.codexStatus?.threadId && state.codexStatus.threadId !== queued.threadId
+    || state.agentSessions?.some(session => session.id === queued.threadId && session.provisioning)
+    || activeOperationForThread(queued.threadId)) return;
+  // Clear before dispatch: duplicate capability notifications cannot resend.
+  state.queuedChat = null;
+  const draft = elements.agentInput.value;
+  if (!startAgentOperation(queued.request)) {
+    elements.agentInput.value = [queued.request.task, draft].filter(Boolean).join("\n\n");
+  } else elements.agentInput.value = draft;
+  ensureSessionView(queued.threadId).draft = elements.agentInput.value;
+  elements.agentAvailability.hidden = true;
+  elements.agentAvailability.textContent = "";
+}
+
 function updateAgentSubmitState() {
+  if (state.queuedChat && state.codexAvailable) flushQueuedChat();
   const active = activeOperationForThread(state.activeSessionId);
   const activeSession = state.agentSessions.find((session) => session.id === state.activeSessionId);
-  elements.agentSubmit.disabled = state.busy
+  const canQueue = state.analysisScope === "chat" && chatCanQueue();
+  const attachment = state.sessionViews?.get(state.activeSessionId)?.overview;
+  const pendingAttachment = typeof window !== "undefined" && window.cockpitOverview?.updateAttachment(attachment);
+  const needsLongbridge = state.analysisScope === "review"
+    || state.analysisScope !== "chat" && state.brokerScope !== "ibkr";
+  elements.agentSubmit.disabled = Boolean(pendingAttachment)
+    || Boolean(needsLongbridge && state.brokerBusy && brokerIsBusy("longbridge"))
     || (!["chat", "review"].includes(state.analysisScope) && !state.portfolio)
-    || !state.codexAvailable
-    || !state.activeSessionId
-    || Boolean(activeSession?.provisioning)
-    || Boolean(active);
-  elements.agentCancel.hidden = !active;
+    || !state.codexAvailable && !canQueue
+    || !state.activeSessionId && !canQueue
+    || Boolean(activeSession?.provisioning) && !canQueue
+    || Boolean(active) || Boolean(state.queuedChat);
+  elements.agentSubmit.textContent = state.queuedChat ? "等待发送" : canQueue ? "发送并等待" : "发送";
+  elements.agentCancel.hidden = !active && !state.queuedChat;
   if (!active) elements.agentCancel.disabled = false;
 }
 
@@ -4399,14 +4731,63 @@ async function loadAgentCapabilities() {
   try {
     setAgentCapabilities(await api.getAgentCapabilities());
   } catch (error) {
-    setSystemMessage(error.message || "Codex 能力清单加载失败", "warning");
+    if (elements.agentDiagnosticDetail) elements.agentDiagnosticDetail.textContent = "本次工具信息未能读取；当前对话能否发送仍以连接检查为准。";
   }
 }
 
+function applyChatReplacement(capabilities) {
+  const replacement = capabilities?.chatReadiness?.replacement;
+  const previousId = String(replacement?.previousThreadId ?? "");
+  const nextId = String(replacement?.threadId ?? "");
+  const intent = state.chatReplacementIntent;
+  const key = `${previousId}\n${nextId}`;
+  if (!previousId || !nextId || previousId === nextId || previousId !== state.activeSessionId
+    || capabilities?.threadId !== nextId || !intent || intent.consumed || !intent.preparationObserved
+    || intent.epoch !== (state.queueIntentEpoch ?? 0) || intent.threadId !== previousId
+    || state.consumedChatReplacements?.has(key)
+    || activeOperationForThread(previousId) || activeOperationForThread(nextId)) return false;
+  const previous = ensureSessionView(previousId);
+  if (previous.transcript?.length || previous.lastAgentResult || previous.reviewContext || previous.researchContext) return false;
+  const next = ensureSessionView(nextId);
+  if (next.transcript?.length || next.lastAgentResult || next.reviewContext || next.researchContext || next.overview || next.draft?.trim()) return false;
+  // A replacement belongs to one live startup/new-conversation preparation,
+  // not to the pair of IDs forever. Consume before moving any draft/queue.
+  intent.consumed = true;
+  (state.consumedChatReplacements ??= new Set()).add(key);
+  // An initial local-list/open response started before this replacement may
+  // still arrive. Its old pointer must not overwrite the adopted thread.
+  if (state.sessionListLoad && state.sessionListLoad.epoch === state.sessionOpenEpoch) {
+    state.sessionOpenEpoch = (state.sessionOpenEpoch ?? 0) + 1;
+    state.sessionListLoad = null;
+    state.sessionsLoading = false;
+  }
+  saveActiveSessionView();
+  next.draft = previous.draft;
+  next.scope = previous.scope;
+  next.overview = previous.overview;
+  previous.overview = null;
+  next.reviewContext = previous.reviewContext;
+  next.researchContext = previous.researchContext;
+  if (state.queuedChat?.threadId === previousId) state.queuedChat.threadId = nextId;
+  const priorSession = state.agentSessions.find(session => session.id === previousId);
+  if (!state.agentSessions.some(session => session.id === nextId)) state.agentSessions.unshift({ id: nextId, name: priorSession?.name ?? "新对话", runState: "idle" });
+  state.activeSessionId = nextId;
+  return true;
+}
+
 function setAgentCapabilities(capabilities) {
+  if (capabilities?.chatReadiness?.replacement) applyChatReplacement(capabilities);
+  // A late catalogue from a different conversation must never release this
+  // conversation's queued message or change its displayed availability.
+  if (capabilities?.threadId && state.activeSessionId && !String(state.activeSessionId).startsWith("provisioning-")
+    && capabilities.threadId !== state.activeSessionId) return;
   state.agentCapabilities = capabilities;
   setCodexStatus(capabilities);
   updatePromptSuggestions();
+  // The first session-list response may legitimately be empty while the one
+  // host preparation is running. Read its final local pointer on the ready
+  // event, rather than polling or guessing an ID from a global inventory.
+  if (!state.activeSessionId && state.codexAvailable && capabilities?.threadId) void loadAgentSessions();
 }
 
 function capabilityItems() {
@@ -4703,7 +5084,12 @@ function setTvStatus(status) {
   if (status.message) setSystemMessage(status.message, status.state === "failed" ? "error" : "normal");
 }
 
-function setSystemMessage(message, toneValue = "normal") {
+function setSystemMessage(message, toneValue = "normal", owner = null) {
+  // A broker finishing in the background must not clear a different
+  // broker's error or a storage, guard, or analysis failure.
+  if (owner && state.systemMessageTone === "error" && state.systemMessageOwner !== owner) return;
+  state.systemMessageOwner = owner;
+  state.systemMessageTone = toneValue;
   elements.systemMessage.textContent = message;
   elements.systemMessage.className = `status-message ${toneValue}`;
 }

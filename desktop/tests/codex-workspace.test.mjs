@@ -988,7 +988,8 @@ test("App update notifications deliver directory data without refetching or cert
     },
   });
   await service.prepare();
-  await waitUntil(() => service.capabilities().inventory.mcp.fresh === true);
+  await waitUntil(() => service.capabilities().inventory.mcp.fresh === true
+    && service.capabilities().inventory.skills.fresh === true);
   assert.equal(service.capabilities().inventory.skills.fresh, true);
   assert.equal(service.capabilities().inventory.apps.fresh, false);
 
@@ -1790,6 +1791,113 @@ test("one App Server connection runs different Codex threads concurrently and se
   service.dispose();
 });
 
+test("each pending turn selects its own provider and reports only its matching model reroute", async t => {
+  class ProviderRpc extends LifecycleRaceRpc {
+    async request(method, params) {
+      if (method === "model/list") {
+        this.calls.push({ method, params });
+        const model = params.modelProvider === "thr-session-1" ? "gpt-6.3-astra" : "gpt-6.2-sol";
+        return { data: [{ id: model, model, hidden: false,
+          supportedReasoningEfforts: [{ reasoningEffort: "xhigh" }] }] };
+      }
+      const result = await super.request(method, params);
+      if (method === "thread/start") result.modelProvider = result.thread.id;
+      return result;
+    }
+  }
+  const statuses = [];
+  const service = new CodexWorkspaceService({
+    codexPath: "/fake/codex", workspaceDirectory: "/tmp/stock-agent-workspace", store: new MemoryStore(),
+    onStatus: event => statuses.push(event), rpcFactory: options => new ProviderRpc(options),
+  });
+  t.after(() => service.dispose());
+  await service.prepare();
+  const rpc = service.rpc;
+  await service.createSession({ name: "Other provider" });
+  assert.deepEqual(service.capabilities().modelPolicy, { selection: "latest_xhigh", effort: "xhigh" });
+  assert.equal(rpc.calls.some(call => call.method === "model/list"), false);
+  const args = { portfolio: portfolioFixture(), run: runFixture(), task: "分析" };
+  const calls = ["thr-session-1", "thr-session-2"].map(threadId => service.analyze({ ...args, threadId }));
+  await waitUntil(() => rpc.starts.length === 2);
+  for (const [index, { params }] of rpc.starts.entries()) {
+    const { threadId, model, effort } = params;
+    assert.equal(effort, "xhigh");
+    assert.equal(model, threadId === "thr-session-1" ? "gpt-6.3-astra" : "gpt-6.2-sol");
+    const reroute = turnId => rpc.options.onNotification({ method: "model/rerouted", params: {
+      threadId, turnId, fromModel: model, toModel: "gpt-5.5",
+    } });
+    reroute("other-turn");
+    if (threadId === "thr-session-1") reroute("actual-turn");
+    rpc.acceptStart(index, "actual-turn");
+    rpc.finish(threadId, "actual-turn", "done");
+  }
+  const [first, second] = await Promise.all(calls);
+  assert.deepEqual(first.modelRequest, {
+    model: "gpt-6.3-astra", effort: "xhigh", rerouted: true, reroutedTo: "gpt-5.5", newerWithoutXhigh: null,
+  });
+  assert.equal(second.modelRequest.rerouted, false);
+  assert.deepEqual(statuses.filter(event => event.phase === "codex_model_rerouted").map(event => event.threadId),
+    ["thr-session-1"]);
+});
+
+test("missing xhigh or a rejected model request never triggers a lower-effort replay or poisons evidence status", async t => {
+  const service = createService({ store: new MemoryStore(), rpcInstances: [] });
+  t.after(() => service.dispose());
+  await service.prepare();
+  const rpc = service.rpc;
+  const request = rpc.request.bind(rpc);
+  let available = false;
+  let starts = 0;
+  rpc.request = async (method, params) => {
+    if (method === "model/list" && !available) return { data: [] };
+    if (method === "turn/start") {
+      starts++;
+      throw new CodexWorkspaceError("rpc", "Invalid params (-32602)", { rpcCode: -32602, rpcData: { field: "effort" } });
+    }
+    return request(method, params);
+  };
+  const args = { portfolio: portfolioFixture(), run: runFixture(), task: "分析" };
+  await assert.rejects(service.analyze(args), { kind: "model_unavailable" });
+  assert.equal(starts, 0);
+  available = true;
+  const before = structuredClone(service.additionalContextContract);
+  await assert.rejects(service.analyze(args), { kind: "model_unavailable", message: /xhigh/ });
+  assert.deepEqual(service.additionalContextContract, before);
+  assert.equal(starts, 1);
+});
+
+test("abort or connection replacement during model discovery cannot send the pending turn", async t => {
+  for (const action of ["abort", "replace"]) {
+    const instances = [];
+    const service = createService({ store: new MemoryStore(), rpcInstances: instances });
+    t.after(() => service.dispose());
+    await service.prepare();
+    const rpc = service.rpc;
+    const request = rpc.request.bind(rpc);
+    let release;
+    rpc.request = async (method, params) => {
+      if (method === "model/list") await new Promise(resolve => { release = resolve; });
+      return request(method, params);
+    };
+    const controller = new AbortController();
+    const analysis = service.analyze({
+      portfolio: portfolioFixture(), run: runFixture(), task: "分析", signal: controller.signal,
+    });
+    const rejected = assert.rejects(analysis, action === "abort" ? /stop/ : { kind: "runtime" });
+    await waitUntil(() => Boolean(release));
+    if (action === "abort") {
+      controller.abort(new Error("stop"));
+      await rejected;
+    } else {
+      service.dispose();
+      await service.prepare();
+    }
+    release();
+    await rejected;
+    assert.ok(instances.every(instance => instance.calls.every(call => call.method !== "turn/start")));
+  }
+});
+
 test("turn input attaches real Skill and App references while MCP and tool events remain enabled", async () => {
   const store = new MemoryStore();
   const rpcInstances = [];
@@ -1803,6 +1911,8 @@ test("turn input attaches real Skill and App references while MCP and tool event
   });
 
   const turn = rpcInstances[0].calls.find((call) => call.method === "turn/start");
+  assert.equal(turn.params.effort, "xhigh");
+  assert.equal(turn.params.model, "gpt-6.3-astra");
   assert.equal("outputSchema" in turn.params, false);
   assert.equal(turn.params.input.some((item) => item.type === "skill"
     && item.name === "technical-structure"), true);
@@ -1828,6 +1938,9 @@ test("turn input attaches real Skill and App references while MCP and tool event
   assert.equal(analysis.ephemeral, false);
   assert.equal(analysis.toolsUsed, true);
   assert.equal(analysis.text, "持久 Codex 已结合 MCP 完成分析。");
+  assert.deepEqual(applyCodexWorkspaceAnalysis(runFixture(), analysis).modelAnalysis.modelRequest, {
+    model: "gpt-6.3-astra", effort: "xhigh", newerWithoutXhigh: null, rerouted: false, reroutedTo: null,
+  });
   assert.equal(Number.isFinite(analysis.firstActivityMs), true);
   assert.equal(stream.some((event) => event.kind === "text_delta"), true);
   assert.equal(stream.some((event) => event.kind === "tool" && /market\.quote/.test(event.label)), true);
@@ -1870,6 +1983,7 @@ test("workspace analysis replaces local narration but preserves deterministic nu
   assert.equal(enriched.modelAnalysis.contextDiagnostics.silentlyTruncated, false);
   assert.equal(enriched.modelAnalysis.additionalContextContract.status, "verified");
   assert.equal(enriched.modelAnalysis.serverUserAgent, "codex-test/1.0");
+  assert.equal(enriched.modelAnalysis.modelRequest, null, "older results cannot inherit today's model policy");
   assert.match(enriched.evidence.at(-1).summary, /上下文 12 块\/24000 bytes/);
 });
 
@@ -2648,6 +2762,8 @@ test("candidate turns request structured Markdown plus a bounded sizing review",
     task: "$technical-structure 评估候选仓位",
   });
   const turn = rpcInstances[0].calls.find((call) => call.method === "turn/start");
+  assert.equal(turn.params.effort, "xhigh");
+  assert.equal(turn.params.model, "gpt-6.3-astra");
   assert.equal(turn.params.outputSchema.properties.analysisMarkdown.type, "string");
   assert.deepEqual(
     turn.params.outputSchema.properties.candidateSizing.properties.leverageDecision.enum,
@@ -3011,6 +3127,8 @@ test("retrospective and outcome review turns request an optional structured lear
       run: decisionCycleRunFixture(phase),
     });
     const turn = rpcInstances[0].calls.find((call) => call.method === "turn/start");
+    assert.equal(turn.params.effort, "xhigh");
+    assert.equal(turn.params.model, "gpt-6.3-astra");
     if (phase === "blind") {
       assert.equal(turn.params.outputSchema, undefined);
     } else {
@@ -4854,6 +4972,10 @@ class FakeRpc {
   }
   async request(method, params) {
     this.calls.push({ method, params });
+    if (method === "model/list") return { data: [{
+      id: "gpt-6.3-astra", model: "gpt-6.3-astra", hidden: false,
+      supportedReasoningEfforts: [{ reasoningEffort: "xhigh" }],
+    }], nextCursor: null };
     if (method === "config/read") return { config: {} };
     if (method === "app/installed") return { apps: [] };
     if (method === "thread/loaded/list") return { data: [], nextCursor: null };
@@ -6551,3 +6673,23 @@ function candidateWorkspaceAnalysis(candidateSizing = {}) {
     tokenUsage: null,
   };
 }
+
+test("host can revoke a prepared snapshot after model selection and before the only turn/start", async () => {
+  const { service, rpc } = brokerAppFixture({ exposeWrites: false });
+  try {
+    await service.prepare();
+    await service.refreshInventory();
+    let checks = 0;
+    await assert.rejects(service.analyze({
+      portfolio: portfolioFixture(), run: runFixture(), task: "合成盘面",
+      assertBeforeSend() {
+        assert.ok(rpc.calls.some(call => call.method === "model/list"));
+        checks++;
+        throw new Error("snapshot replaced");
+      },
+    }), /snapshot replaced/);
+    assert.equal(checks, 1);
+    assert.equal(rpc.calls.some(call => call.method === "turn/start"), false);
+    assert.equal(service.activeTurns.size, 0);
+  } finally { service.dispose(); }
+});

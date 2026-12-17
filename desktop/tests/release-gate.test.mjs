@@ -35,8 +35,8 @@ test("release gate requires tests, source and packaged UI, packaged dependencies
     assert.ok(plan.findIndex((step) => step.name === "unit-tests") < plan.findIndex((step) => step.name === "package"));
     assert.ok(plan.findIndex((step) => step.name === "dependency-security") < plan.findIndex((step) => step.name === "unit-tests"));
     assert.deepEqual(plan.find((step) => step.name === "dependency-security").args, ["scripts/audit-production-dependencies.mjs"]);
-    assert.equal(plan.filter((step) => step.name.startsWith("source-") && step.name.endsWith("-ui")).length, 5);
-    assert.equal(plan.filter((step) => step.name.startsWith("packaged-") && step.name.endsWith("-ui")).length, 5);
+    assert.equal(plan.filter((step) => step.name.startsWith("source-") && step.name.endsWith("-ui")).length, 6);
+    assert.equal(plan.filter((step) => step.name.startsWith("packaged-") && step.name.endsWith("-ui")).length, 6);
     assert.equal(plan.find((step) => step.name === "package").tool, "builder");
     assert.ok(plan.every((step) => !step.args.some((arg) => ["dist:mac", "pack", "verify:release"].includes(arg))));
     assert.ok(plan.every((step) => Number.isFinite(step.timeoutMs) && step.timeoutMs > 0));
@@ -108,6 +108,9 @@ test("manifest records dirty inputs and pending manual acceptance without claimi
   assert.ok(manifest.manualAcceptance.every((step) => step.status === "pending"));
   assert.equal(manifest.distribution.appleNotarization, "not_performed");
   assert.equal(manifest.verification.find((step) => step.name === "dependency-security").audit.lockSha256, sha256("lock"));
+  for (const name of ["source-overview-ui", "packaged-overview-ui"]) {
+    assert.throws(() => createReleaseManifest({ ...input, steps: input.steps.filter(step => step.name !== name) }), /missing/);
+  }
   assert.throws(() => createReleaseManifest({ ...input, steps: [{ name: "unit-tests", status: "passed" }] }), /missing/);
   assert.throws(() => createReleaseManifest({ ...input, steps: [...input.steps, { name: "failure", status: "failed" }] }), /every gate/);
   assert.throws(() => createReleaseManifest({ ...input, target: "mac" }), /artifacts/);

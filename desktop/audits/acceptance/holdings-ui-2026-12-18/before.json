@@ -1,0 +1,16 @@
+{
+  "input": 18,
+  "rendered": 5,
+  "chartVisible": false,
+  "layout": [
+    {
+      "width": 1100,
+      "height": 760,
+      "center": 440
+    }
+  ],
+  "moversOutsideGroup": [
+    "IWM.US",
+    "TLT.US"
+  ]
+}

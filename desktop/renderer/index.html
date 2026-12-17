@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="./review.css" />
     <link rel="stylesheet" href="./research.css" />
     <link rel="stylesheet" href="./health.css" />
+    <link rel="stylesheet" href="./overview.css" />
   </head>
   <body>
     <header class="topbar">
@@ -79,6 +80,10 @@
         <div class="position-toolbar">
           <label for="position-search">持仓 <span id="position-count">0</span></label>
           <input id="position-search" type="search" placeholder="搜索代码" autocomplete="off" />
+          <div class="position-pages" hidden>
+            <button type="button" id="position-prev" aria-label="上一页持仓" aria-controls="position-list" title="上一页持仓">↑</button>
+            <button type="button" id="position-next" aria-label="下一页持仓" aria-controls="position-list" title="下一页持仓">↓</button>
+          </div>
         </div>
         <div class="position-list" id="position-list" aria-live="polite"></div>
 
@@ -163,8 +168,8 @@
         </section>
 
         <section class="portfolio-foot" id="portfolio-foot">
-          <div><span>TOP 1</span><strong>—</strong></div>
-          <div><span>TOP 5</span><strong>—</strong></div>
+          <div><span>最大单项权重</span><strong>—</strong></div>
+          <div><span>前五合计权重</span><strong>—</strong></div>
           <div><span>最大主题</span><strong>—</strong></div>
           <div><span>现金</span><strong>—</strong></div>
         </section>
@@ -184,6 +189,10 @@
         <div class="chart-toolbar">
           <div class="chart-nav">
             <button class="pane-toggle" id="toggle-portfolio" type="button" aria-controls="portfolio-pane" aria-expanded="true" aria-label="隐藏持仓栏" title="隐藏持仓栏">◀ <span>持仓</span></button>
+            <div id="center-switch" role="group" aria-label="切换盘面和图表" hidden>
+              <button type="button" id="show-overview" aria-pressed="false">盘面总览</button>
+              <button type="button" id="show-chart" aria-pressed="true">TradingView</button>
+            </div>
             <button class="icon-button" id="tv-reload" type="button" aria-label="重新加载 TradingView">↻</button>
             <button class="icon-button" id="tv-home" type="button" aria-label="回到已保存的 TradingView 布局">⌂</button>
           </div>
@@ -192,10 +201,39 @@
             <span class="mapping" id="symbol-mapping">选择持仓后可同步标的</span>
           </div>
           <div class="chart-actions">
+            <div id="ov-jumps" role="group" aria-label="总览快速定位">
+              <button type="button" aria-controls="ov-exposure">持仓</button>
+              <button type="button" aria-controls="ov-agenda">复查</button>
+            </div>
             <button class="sync-button" id="sync-tv" type="button" disabled>同步标的到 TV</button>
             <button class="pane-toggle" id="toggle-agent" type="button" aria-controls="agent-pane" aria-expanded="true" aria-label="隐藏 Agent 栏" title="隐藏 Agent 栏"><span>Agent</span> ▶</button>
           </div>
         </div>
+        <section id="overview" aria-label="盘面、持仓与复盘" tabindex="0" hidden>
+          <header class="ov-head">
+            <div><h1>全球盘面</h1><p>美国上市 ETF · 美元报价 · 较前收</p></div>
+            <div class="ov-tools">
+              <select id="ov-provider" aria-label="行情来源"><option value="ibkr">IBKR TWS</option><option value="longbridge">长桥</option><option value="csv">粘贴行情</option></select>
+              <button type="button" id="ov-refresh" class="ov-accent">更新盘面</button>
+            </div>
+          </header>
+          <form id="ov-import" hidden>
+            <label for="ov-csv">粘贴行情 CSV，保留表头。时间需标明时区，未填价格的空行可删除。</label>
+            <textarea id="ov-csv" rows="5" spellcheck="false" maxlength="32768" placeholder="symbol,price,prevClose,asOf"></textarea>
+            <div class="ov-tools"><button type="button" id="ov-template">填入空白模板</button>
+            <button type="submit" class="ov-accent">载入报价</button></div>
+            <p>仅在本次运行使用。选择 AI 分析并发送后，所选行情会随分析留在对话中。</p>
+          </form>
+          <div id="ov-status" role="status" hidden></div>
+          <div id="ov-tape"></div>
+          <div class="ov-actions">
+            <button type="button" id="ov-market-ai" disabled>AI 解读盘面</button>
+            <button type="button" class="ov-accent" id="ov-combined-ai" disabled>结合持仓分析</button>
+            <span id="ov-scope-note">新对话中预览，确认后发送</span>
+          </div>
+          <section id="ov-exposure" tabindex="-1" class="ov-block" aria-label="持仓与风险"></section>
+          <section id="ov-agenda" tabindex="-1" class="ov-block" aria-label="复盘与跟进"></section>
+        </section>
         <div class="tv-surface" id="tv-surface" aria-label="TradingView 独立网页视图">
           <div class="tv-placeholder">
             <span class="loader"></span>
@@ -218,30 +256,11 @@
       <aside class="agent-pane" id="agent-pane" aria-labelledby="agent-heading">
         <div class="agent-header">
           <div>
-            <span>CODEX APP SERVER · SINGLE HARNESS</span>
+            <span id="model-policy">研究与交流</span>
             <h2 id="agent-heading">交易 Agent</h2>
           </div>
-          <div class="agent-badges"><button id="history-toggle" type="button" aria-expanded="false" aria-controls="agent-history">本机对话</button><span id="codex-badge">CODEX</span><span title="保持研究工具可用；禁止已识别券商交易写工具，真实交易仍由你手动执行。">研究模式</span></div>
+          <div class="agent-badges"><button id="history-toggle" type="button" aria-expanded="false" aria-controls="agent-history">本机对话</button><span id="codex-badge">正在准备</span></div>
         </div>
-
-        <details class="agent-network-settings" id="agent-network-settings" hidden>
-          <summary>连接设置 <span id="agent-network-summary">仅本应用</span></summary>
-          <form id="agent-network-form" class="agent-network-form">
-            <label for="agent-network-mode">Codex 网络路径</label>
-            <div class="agent-network-controls">
-              <select id="agent-network-mode" aria-describedby="agent-network-help agent-network-feedback">
-                <option value="" disabled>请选择网络模式</option>
-                <option value="inherit">沿用启动环境</option>
-                <option value="system">跟随系统代理（实验性）</option>
-              </select>
-              <button id="agent-network-save" type="submit" disabled>保存</button>
-            </div>
-            <p id="agent-network-effective"></p>
-            <p id="agent-network-runtime" role="status" aria-live="polite"></p>
-            <p id="agent-network-feedback" role="status" aria-live="polite" hidden></p>
-            <p id="agent-network-help" class="agent-network-help">保存后下次启动应用生效，不中断当前任务。仅配置本应用的 Codex，不修改全局配置、模型或 MCP 授权；系统代理由 Codex 原生处理，不向所有工具注入代理环境。实验性能力不保证 PAC 或所有工具链路可用。</p>
-          </form>
-        </details>
 
         <div class="agent-session-bar" aria-label="Agent 会话">
           <label for="agent-session-select">会话</label>
@@ -269,8 +288,8 @@
           <article class="agent-welcome">
             <span class="agent-orbit" aria-hidden="true">A</span>
             <div>
-              <strong>Codex 项目线程已接入交易驾驶舱。</strong>
-              <p>每条本机对话都可直接打开并继续；不同对话可通过同一条 Codex 链路并行调用 Skills、MCP、Apps 与项目工具。</p>
+              <strong>可以直接聊你的想法。</strong>
+              <p>研究市场、整理判断，或继续之前的对话。</p>
             </div>
           </article>
         </div>
@@ -278,15 +297,9 @@
         <div class="sr-only" id="agent-live-status" role="status" aria-live="polite"></div>
 
         <form class="agent-composer" id="agent-form">
+          <div id="ov-attachment" role="status" hidden><span></span><button type="button" aria-label="移除盘面附件">移除</button></div>
           <p id="agent-availability" class="agent-availability" role="status" aria-live="polite" hidden></p>
-          <div id="agent-guard-actions" class="agent-guard-actions" hidden>
-            <button id="agent-guard-recheck" type="button">重新检查只读隔离</button>
-            <button id="agent-guard-new-session" type="button" hidden>新建安全对话</button>
-            <button id="agent-restricted-session" type="button" hidden>新建受限研究对话</button>
-            <button id="agent-full-session" type="button" hidden>新建完整工具对话</button>
-            <button id="agent-guard-details" type="button">查看系统状态</button>
-            <span id="agent-guard-feedback" role="status" aria-live="polite"></span>
-          </div>
+          <button id="agent-guard-details" class="agent-connection-details" type="button" hidden>查看系统状态</button>
           <div class="analysis-scope">
             <span>分析范围</span>
             <div class="scope-segmented" role="radiogroup" aria-label="选择分析范围">
@@ -310,14 +323,14 @@
             <input id="risk-budget" type="number" min="0.05" max="5" step="0.05" value="0.80" />
             <em>%</em>
           </label>
-          <label class="composer-label" for="agent-input">Agent 任务</label>
+          <label class="composer-label" for="agent-input">你的问题</label>
           <div class="prompt-suggestions" id="prompt-suggestions" role="listbox" aria-label="Codex 输入联想" hidden></div>
           <div class="prompt-box">
-            <textarea id="agent-input" rows="2" maxlength="4000" aria-controls="prompt-suggestions" aria-autocomplete="list" aria-expanded="false" placeholder="输入 /、$skill 或 @MCP；⌘/Ctrl + Enter 发送"></textarea>
+            <textarea id="agent-input" rows="2" maxlength="4000" aria-controls="prompt-suggestions" aria-autocomplete="list" aria-expanded="false" placeholder="写下你的问题或想法；⌘/Ctrl + Enter 发送"></textarea>
             <button class="agent-cancel" id="agent-cancel" type="button" hidden>取消</button>
-            <button id="agent-submit" type="submit">运行 Agent <span>↗</span></button>
+            <button id="agent-submit" type="submit">发送 <span>↗</span></button>
           </div>
-          <p class="composer-note">单一 Codex harness · Skills / MCP / Apps / Web / 文件工具 · 长桥只读证据</p>
+          <p class="composer-note">按 ⌘/Ctrl + Enter 发送</p>
         </form>
       </aside>
     </main>
@@ -408,6 +421,7 @@
           <form id="research-create-form" class="research-create-form">
             <label>标的（主题研究可留空）<input name="symbol" id="research-create-symbol" type="text" maxlength="40" placeholder="例如 NVDA.US" autocomplete="off" /></label>
             <label>我目前的判断<textarea name="myView" id="research-create-view" rows="3" maxlength="5000" placeholder="一句话即可；不确定的部分可以留给研究。" required></textarea></label>
+            <label>下次检查（可选）<input name="nextReviewAt" id="research-create-date" type="date" /></label>
             <button class="review-button primary" type="submit">记录判断，开始跟踪</button>
           </form>
           <div class="research-list-controls"><label class="sr-only" for="research-search">搜索研究主线</label><input id="research-search" type="search" placeholder="搜索标的、标题或判断" /><label>状态<select id="research-status-filter"><option value="all">跟踪中与观察中</option><option value="active">跟踪中</option><option value="watching">观察中</option></select></label><label><input id="research-due-only" type="checkbox" /> 只看待检查</label><label><input id="research-show-archived" type="checkbox" /> 显示已归档</label></div>
@@ -805,7 +819,7 @@
 
     <dialog class="system-health-dialog" id="system-health-dialog" aria-labelledby="system-health-title" aria-describedby="system-health-description">
       <header class="system-health-heading">
-        <div><span>LOCAL STATUS · READ ONLY</span><h2 id="system-health-title">系统状态</h2></div>
+        <div><span>本机状态</span><h2 id="system-health-title">系统状态</h2></div>
         <button class="system-health-close" id="system-health-close" type="button" aria-label="关闭系统状态" autofocus>×</button>
       </header>
       <p id="system-health-description" class="system-health-description">查看本机已掌握的连接、保存与数据覆盖状态；不会发起券商查询、补数据或运行 Agent。</p>
@@ -814,6 +828,37 @@
         <button class="ghost-button" id="system-health-refresh" type="button">刷新本机状态</button>
       </div>
       <p class="system-health-message" id="system-health-message" role="status" aria-live="polite">正在读取本机状态…</p>
+      <details class="system-health-tools" id="system-health-tools">
+        <summary>连接与工具设置</summary>
+        <p id="agent-mode-detail" class="system-health-section-summary">正在读取当前对话设置。</p>
+        <p id="agent-diagnostic-detail" class="system-health-section-summary"></p>
+        <p id="agent-runtime-detail" class="system-health-section-summary"></p>
+          <div id="agent-guard-actions" class="agent-guard-actions" hidden>
+            <button id="agent-guard-recheck" type="button">重新检查只读隔离</button>
+            <button id="agent-guard-new-session" type="button" hidden>新建安全对话</button>
+            <button id="agent-restricted-session" type="button" hidden>新建受限研究对话</button>
+            <button id="agent-full-session" type="button" hidden>新建完整工具对话</button>
+            <span id="agent-guard-feedback" role="status" aria-live="polite"></span>
+          </div>
+        <details class="agent-network-settings" id="agent-network-settings" hidden>
+          <summary>连接设置 <span id="agent-network-summary">仅本应用</span></summary>
+          <form id="agent-network-form" class="agent-network-form">
+            <label for="agent-network-mode">Codex 网络路径</label>
+            <div class="agent-network-controls">
+              <select id="agent-network-mode" aria-describedby="agent-network-help agent-network-feedback">
+                <option value="" disabled>请选择网络模式</option>
+                <option value="inherit">沿用启动环境</option>
+                <option value="system">跟随系统代理（实验性）</option>
+              </select>
+              <button id="agent-network-save" type="submit" disabled>保存</button>
+            </div>
+            <p id="agent-network-effective"></p>
+            <p id="agent-network-runtime" role="status" aria-live="polite"></p>
+            <p id="agent-network-feedback" role="status" aria-live="polite" hidden></p>
+            <p id="agent-network-help" class="agent-network-help">保存后下次启动应用生效，不中断当前任务。仅配置本应用的 Codex，不修改全局配置、模型或 MCP 授权；系统代理由 Codex 原生处理，不向所有工具注入代理环境。实验性能力不保证 PAC 或所有工具链路可用。</p>
+          </form>
+        </details>
+      </details>
       <div class="system-health-body" id="system-health-body" aria-busy="false" tabindex="0" aria-label="系统状态详情"></div>
       <footer class="system-health-footer">连接可用不代表数据实时或证据完整；未知、缓存与缺口会分别保留。</footer>
     </dialog>
@@ -821,8 +866,10 @@
     <script src="./markdown.js"></script>
     <script src="./radar-view.js"></script>
     <script src="./renderer.js"></script>
+    <script src="./review-agenda.js"></script>
     <script src="./research.js"></script>
     <script src="./review.js"></script>
     <script src="./health.js"></script>
+    <script src="./overview.js"></script>
   </body>
 </html>

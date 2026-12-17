@@ -1,0 +1,164 @@
+{
+  "passed": true,
+  "source": "synthetic",
+  "layout": [
+    {
+      "width": 1100,
+      "height": 760,
+      "center": 440
+    },
+    {
+      "width": 1440,
+      "height": 940,
+      "center": 780
+    },
+    {
+      "width": 1100,
+      "height": 760,
+      "center": 440
+    },
+    {
+      "width": 1440,
+      "height": 940,
+      "center": 780
+    }
+  ],
+  "clicks": 247,
+  "wheels": 11,
+  "verifiedGroups": {
+    "focus": {
+      "symbols": [
+        "SPY.US",
+        "QQQ.US",
+        "IWM.US",
+        "RSP.US",
+        "ACWI.US",
+        "MCHI.US",
+        "EWJ.US",
+        "VGK.US",
+        "TLT.US",
+        "HYG.US",
+        "GLD.US",
+        "USO.US"
+      ],
+      "extremes": [
+        "IWM.US",
+        "TLT.US"
+      ]
+    },
+    "us": {
+      "symbols": [
+        "SPY.US",
+        "QQQ.US",
+        "IWM.US",
+        "RSP.US",
+        "IWF.US",
+        "IWD.US"
+      ],
+      "extremes": [
+        "IWM.US",
+        "SPY.US"
+      ]
+    },
+    "global": {
+      "symbols": [
+        "ACWI.US",
+        "EWH.US",
+        "MCHI.US",
+        "EWJ.US",
+        "VGK.US",
+        "EEM.US"
+      ],
+      "extremes": [
+        "EWJ.US",
+        "EWH.US"
+      ]
+    },
+    "sector": {
+      "symbols": [
+        "XLK.US",
+        "XLC.US",
+        "XLY.US",
+        "XLP.US",
+        "XLF.US",
+        "XLV.US",
+        "XLI.US",
+        "XLE.US",
+        "XLB.US",
+        "XLRE.US",
+        "XLU.US"
+      ],
+      "extremes": [
+        "XLE.US",
+        "XLK.US"
+      ]
+    },
+    "assets": {
+      "symbols": [
+        "IEF.US",
+        "TLT.US",
+        "HYG.US",
+        "GLD.US",
+        "USO.US"
+      ],
+      "extremes": [
+        "GLD.US",
+        "TLT.US"
+      ]
+    },
+    "all": {
+      "symbols": [
+        "SPY.US",
+        "QQQ.US",
+        "IWM.US",
+        "RSP.US",
+        "IWF.US",
+        "IWD.US",
+        "ACWI.US",
+        "EWH.US",
+        "MCHI.US",
+        "EWJ.US",
+        "VGK.US",
+        "EEM.US",
+        "XLK.US",
+        "XLC.US",
+        "XLY.US",
+        "XLP.US",
+        "XLF.US",
+        "XLV.US",
+        "XLI.US",
+        "XLE.US",
+        "XLB.US",
+        "XLRE.US",
+        "XLU.US",
+        "IEF.US",
+        "TLT.US",
+        "HYG.US",
+        "GLD.US",
+        "USO.US"
+      ],
+      "extremes": [
+        "IWM.US",
+        "TLT.US"
+      ]
+    }
+  },
+  "charts": [
+    "SPY",
+    "DIS"
+  ],
+  "accounts": {
+    "ibkr": 18,
+    "longbridge": 8,
+    "all": 25
+  },
+  "lbRefreshes": 2,
+  "quoteLoads": 3,
+  "turns": [
+    "combined",
+    "market",
+    "holdings"
+  ],
+  "network": 0,
+  "interactive": false
+}

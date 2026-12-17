@@ -865,7 +865,11 @@ test("a prepared review starts a fresh persistent Codex session while follow-ups
   assert.match(script, /submitPreparedReviewAnalysis[\s\S]{0,1000}await createReviewAgentSession/);
   assert.match(script, /submitPreparedReviewCycleAnalysis[\s\S]{0,1000}await createReviewAgentSession/);
   assert.match(submitTask, /const reviewContext = ensureSessionView\(state\.activeSessionId\)\.reviewContext/);
-  assert.match(submitTask, /startAgentOperation\(\{/);
+  assert.match(submitTask, /const request = \{/);
+  assert.match(submitTask, /requestExtras:\s*scope === "review"/);
+  assert.match(submitTask, /reviewCaseIds: reviewContext\.reviewCaseIds/);
+  assert.match(submitTask, /reviewCycleId: reviewContext\.reviewCycleId/);
+  assert.match(submitTask, /startAgentOperation\(request\)/);
   assert.doesNotMatch(submitTask, /createReviewAgentSession|createAgentSession/);
   assert.match(script, /reviewProtocol:\s*"decision_cycle"/);
   assert.doesNotMatch(script, /if \(!state\.activeSessionId\) await createAgentSession\(\)/);

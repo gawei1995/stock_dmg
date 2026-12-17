@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "preparedOn": "2026-11-24",
+  "version": "0.24.15",
+  "purpose": "Exact frozen-input evidence for the verified local compatibility/API/chat-experience batch; prepared for user self-installation, not an installed-profile or live-service acceptance and not a public release.",
+  "originalManifest": {
+    "path": "verification.json",
+    "sha256": "ca4f3e3b46e705d87291a28369a2f98a70950fb9df3f0baac22d6b489e390b1e",
+    "createdAt": "2026-11-23T18:13:22.440Z",
+    "byteIdenticalCopy": true
+  },
+  "originalLocalSourceArchive": {
+    "sha256": "9e76e221c349147a4a43731478d92e5de9319e000bde977d36cad5bd160b69d2",
+    "bytes": 2017127,
+    "included": false,
+    "reason": "Preserved locally unchanged. The shared deterministic derivative includes only manifest input inventories; eight additional project context/documentation files in the local archive are excluded."
+  },
+  "sharedSourceArchive": {
+    "path": "source-inputs.tar.gz",
+    "sha256": "5b2f86e90e251d750a3f2bf30554521b515b257b112f101d727947bbe69f1abb",
+    "bytes": 1870852,
+    "derivative": true,
+    "fileCount": 233,
+    "contentPolicy": "Exactly the 225 desktop source input files and 8 bundled project review skill input files in verification.json, read only from the frozen local source archive. File bytes, relative paths and permission modes are unchanged. Container timestamps and owners are normalized. No credentials, user profile, runtime project config, private account/history, user Skills or AppleDouble metadata is included."
+  },
+  "originalVerificationRecord": {
+    "unitTestsPassed": 1464,
+    "releaseChecksPassed": 18,
+    "runtimeModulesImported": 81,
+    "sourceUiGroupsPassed": 5,
+    "packagedUiGroupsPassed": 5,
+    "completedGateRuns": 1,
+    "verificationRunDateLocal": "2026-11-24",
+    "preReleaseReference": "../../acceptance/compat-communication-2026-11-24/pre-release.json",
+    "preReleaseInitialSourceRegression": {
+      "tests": 1456,
+      "passed": 1451,
+      "failed": 5,
+      "cancelled": 0,
+      "skipped": 0,
+      "status": "initial_failed_then_affected_paths_rechecked",
+      "failureKinds": [
+        "two asynchronous/preparation assumptions",
+        "two obsolete presentation assertions",
+        "one missing renderer fixture input"
+      ]
+    },
+    "preReleaseAffectedBackend": {
+      "tests": 294,
+      "passed": 294,
+      "failed": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    "preReleaseAffectedRenderer": {
+      "tests": 107,
+      "passed": 107,
+      "failed": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    "batchConsolidatedComputerUsePasses": 1,
+    "batchComputerUseScope": "Synthetic Electron chat layout, local-impact status grading, details collapsed by default, settings expansion and draft retention. No private profile, manual model message, real broker or OAuth flow.",
+    "rerunForEvidencePublication": false,
+    "computerUseRepeatedForEvidencePublication": false,
+    "newLiveModelCalls": 0
+  },
+  "productionDependencyAudit": {
+    "schemaVersion": 1,
+    "status": "passed",
+    "scope": "production",
+    "command": [
+      "npm",
+      "audit",
+      "--omit=dev",
+      "--ignore-scripts",
+      "--json"
+    ],
+    "auditedAt": "2026-11-23T18:11:51.130Z",
+    "lockSha256": "6c159a98803e0475e6abc1d6e883d2e4caf19bd6f4f5dc32e18520376eb42b83",
+    "reportSha256": "362aff47e4870924cbad26f6f5f07146e2bab2f14247bbeb557e1422fb24df15",
+    "npmAuditReportVersion": 2,
+    "vulnerabilities": {
+      "info": 0,
+      "low": 0,
+      "moderate": 0,
+      "high": 0,
+      "critical": 0,
+      "total": 0
+    },
+    "dependencies": {
+      "prod": 101,
+      "dev": 255,
+      "optional": 23,
+      "peer": 14,
+      "peerOptional": 0,
+      "total": 356
+    },
+    "affectedPackages": []
+  },
+  "priorReleasePreservation": {
+    "protectedEntries": 894,
+    "unchanged": true,
+    "recordSha256": "04640055f57b2b3b61608baed1733dab198333c3f9b509d00a9fe435382724ab",
+    "rootVerifiedAfterGate": true
+  },
+  "inputFingerprint": "e7143d466ce29f416e986b8b41eaadf4c25752c78efeb6ee835f3f732a323d27",
+  "dependencyLockSha256": "6c159a98803e0475e6abc1d6e883d2e4caf19bd6f4f5dc32e18520376eb42b83",
+  "distribution": {
+    "developerIdSigning": "not_performed",
+    "appleNotarization": "not_performed",
+    "status": "trusted_local_testing_only"
+  },
+  "limits": [
+    "Production npm audit reported zero vulnerabilities at the recorded timestamp and lock hash. This is a time-scoped dependency check, not a guarantee of zero defects or future advisory absence.",
+    "The first development source regression had five failures among 1456 cases; affected backend and renderer regressions passed after fixes. The final 0.24.15 release gate passed all 1464 tests and 18 checks. No intermediate installer was released.",
+    "The single batch Computer Use pass was synthetic. No real model, broker account, saved private profile, credentials or real OAuth flow was accessed in this compatibility batch.",
+    "Default evidence verification reads and hashes the archive without extracting or executing frozen source and does not install dependencies or rerun release tests.",
+    "The Git repository contains source input evidence and binary hashes, not the DMG/ZIP. Binary bytes need a separately obtained trusted copy to be checked with --artifact-root.",
+    "This evidence is prepared in the current worktree. No commit, push, GitHub Release publication or binary-download availability is claimed.",
+    "Hashes show content consistency, not independent signed attestation or byte-identical future DMG reproducibility.",
+    "The new 0.24.15 app was not installed by this batch. The earlier 0.24.14 installed-profile P0 results do not attest 0.24.15 user-profile migration or live behavior.",
+    "The exact public Longbridge authorization endpoint compatibility is fixed and covered with synthetic SDK flows; real Longbridge or TradingView OAuth and real account use remain unverified for this build.",
+    "Full-mode model/tool execution, real IBKR history-order linkage/EOD/sizing, continuous trading-day coverage and reliable external research data remain outside this acceptance. Upstream response latency is not claimed fixed.",
+    "No Developer ID signing or Apple notarization was performed."
+  ]
+}
