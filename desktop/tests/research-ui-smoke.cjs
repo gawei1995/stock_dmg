@@ -51,7 +51,7 @@ if (process.type === "renderer") {
       brokerLinks: { accountScopeId, orderIds: ["synthetic-buy", "synthetic-sell"], executionIds: [], evidenceRevision: 1 },
       retrospectiveDraft: { recalledJudgment: "仅演示所选订单，不是真实账户。", lesson: "确认原判断与后续证据分开保存。", forwardHypothesis: "继续观察，不形成正式规则。" },
     };
-    const readSnapshot = async () => ({ ...(await store.snapshot({ includeArchived: true })), reviewCycles: eligibleResearchReviewCycles([cycle], accountScopeId) });
+    const readSnapshot = async () => ({ ...(await store.snapshot({ includeArchived: true })), accountScopeId, reviewCycles: eligibleResearchReviewCycles([cycle], accountScopeId) });
     const capabilities = { available: true, ready: true, readOnlyGuardReady: true, skills: [{ name: "analyze-market-narratives", description: "隔离演示，只显示 Skill 名称，不调用模型。" }], tools: [], apps: [], researchMode: { kind: "restricted", available: true, unavailableTools: ["MCP", "Apps"], reason: "synthetic_fixture", recoveryAction: "new_full_session" } };
     const requests = [], sessions = [], runs = [], workspaceModes = [];
     let snapshotReads = 0, reviewSnapshotReads = 0, blockedNetworkRequests = 0;
@@ -123,6 +123,21 @@ if (process.type === "renderer") {
     const js = (code) => win.webContents.executeJavaScript(code);
     const pause = (ms = 70) => new Promise((resolve) => setTimeout(resolve, ms));
     const waitFor = async (predicate, message) => { for (let index = 0; index < 100; index++) { if (await js(predicate)) return; await pause(); } throw new Error(`Timed out: ${message}`); };
+    const pointerClicks = [];
+    const clickVisible = async (selector) => {
+      const target = `document.querySelector(${JSON.stringify(selector)})`;
+      await js(`${target}.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" })`);
+      await pause();
+      const point = await js(`(() => {
+        const el = ${target}, rect = el.getBoundingClientRect();
+        const x = Math.floor(rect.x + rect.width / 2), y = Math.floor(rect.y + rect.height / 2);
+        return !el.disabled && rect.width > 0 && rect.height > 0 && el.contains(document.elementFromPoint(x, y)) ? {x, y} : null;
+      })()`);
+      assert.ok(point, "control unavailable or covered: " + selector);
+      win.webContents.sendInputEvent({ type: "mouseMove", ...point });
+      for (const type of ["mouseDown", "mouseUp"]) win.webContents.sendInputEvent({ type, ...point, button: "left", clickCount: 1 });
+      pointerClicks.push(selector);
+    };
     const clickText = (text) => js(`(()=>{const button=[...document.querySelectorAll('#research-detail button')].find(item=>item.textContent===${JSON.stringify(text)});if(!button)throw Error('Missing button');button.click()})()`);
     const setField = (label, value) => js(`(()=>{const label=[...document.querySelectorAll('#research-detail label')].find(item=>item.firstChild?.textContent===${JSON.stringify(label)});if(!label)throw Error('Missing field');const input=label.querySelector('input,textarea,select');input.value=${JSON.stringify(value)};input.dispatchEvent(new Event(input.tagName==='SELECT'?'change':'input',{bubbles:true}))})()`);
 
@@ -155,7 +170,7 @@ if (process.type === "renderer") {
     assert.equal(current.evidence[0].provenance, "manual_unverified");
     assert.equal(current.versions.length, 1);
 
-    await clickText("新对话研究并生成草案");
+    await clickVisible("#research-detail > .research-actions > button.primary");
     await waitFor(`document.querySelector('[data-open-research]')!==null`, "synthetic research completion");
     assert.equal(sessions.length, 1, "one explicit button creates one persistent session");
     assert.equal(runs.length, 1, "one explicit button creates one synthetic run");
@@ -163,7 +178,7 @@ if (process.type === "renderer") {
     assert.equal(requests.filter((item) => item.method === "run").length, 1);
     assert.equal(await js(`state.operations.size`), 0, "completed result settles the original renderer operation");
     assert.equal(await js(`state.analysisScope`), "chat");
-    await js(`document.querySelector('[data-open-research]').click()`);
+    await clickVisible("[data-open-research]");
     await waitFor(`document.body.dataset.workspaceMode==='review'&&document.querySelector('#research-detail').textContent.includes('AI 更新草案 · 1 条待确认')`, "open result-linked saved proposal");
     assert.equal(reviewSnapshotReads, 0, "opening a research result does not read full broker review data");
     const selected = await js(`(()=>{const form=[...document.querySelectorAll('#research-detail form')].find(item=>item.textContent.includes('确认采纳勾选字段'));const label=text=>[...form.querySelectorAll('label')].find(item=>item.textContent.includes(text));return {myView:label('采纳：我目前的判断').querySelector('input').checked,source:label('纳入证据账本').querySelector('input').checked}})()`);
@@ -209,9 +224,107 @@ if (process.type === "renderer") {
     assert.equal(await js(`document.querySelector('#review-panel-research').scrollWidth<=document.querySelector('#review-panel-research').clientWidth`), true, "research panel fits compact width");
     fs.writeFileSync(path.join(output, "research-compact.png"), (await win.webContents.capturePage()).toPNG());
     win.setSize(1480, 960); await pause();
+    // Re-enter from a holding, independent of any historical order support.
+    const preReview = structuredClone(current);
+    await js(`window.reviewAgenda.openSymbol("NASDAQ:DEMO", "ibkr")`);
+    await waitFor(`document.querySelector('#research-observation-form')?.closest("details")?.open && document.querySelector("#research-detail").textContent.includes("IBKR 历史订单尚未接入")`, "focus the exact saved judgment");
+    assert.equal(await js(`document.querySelector("#research-detail").textContent.includes("打开原复盘周期")`), false);
+    assert.equal(await js(`document.querySelector("#research-list").querySelectorAll("button").length`), 1);
+    const form = "#research-observation-form", saveObservation = form + " button[type=submit]";
+    const note = 'document.querySelector("#research-observation-note")';
+    const receipt = 'document.querySelector(".research-observations .research-notice")';
+    const records = 'document.querySelectorAll(".research-observations .research-record")';
+    const list = 'document.querySelectorAll("#research-list button")';
+    const today = await js("window.reviewAgenda.dayKey()");
+    const refreshEditor = async () => {
+      await js(`window.__editorBeforeRefresh = ${note}; true`);
+      win.webContents.send("research-fixture:agent-result", { researchThesisId: thesisId });
+      await waitFor(`${note} && ${note} !== window.__editorBeforeRefresh`, "research snapshot updated while editing");
+      await js("delete window.__editorBeforeRefresh");
+      assert.equal(await js(`document.activeElement === ${note} && ${note}.closest("details").open`), true, "late result keeps the editor open and focused");
+    };
+    await refreshEditor();
+    await setField("本次观察", "inconclusive");
+    await setField("观察内容 / 感悟", "合成观察，改到今天核验。");
+    await setField("检查安排", "schedule");
+    await setField("下次检查", today);
+    await clickVisible(saveObservation);
+    await waitFor(`${records}.length === 1 && ${receipt}?.textContent.includes("下次检查 ${today}")`, "saved observation and rescheduled check");
+    assert.equal(await js(`(() => { const el = ${receipt}, r = el.getBoundingClientRect(); return document.activeElement === el && el.contains(document.elementFromPoint(r.left + 10, r.top + 10)); })()`), true, "save feedback is visible near the new entry");
+    current = (await store.snapshot()).theses[0];
+    assert.deepEqual(current.versions.slice(0, 2), preReview.versions);
+    assert.deepEqual(current.reviewLinks, preReview.reviewLinks);
+    assert.equal(current.observations[0].thesisVersion, 2);
+    assert.equal(current.observations[0].status, "inconclusive");
+    assert.equal(current.versions[2].fields.nextReviewAt, today + "T00:00:00.000Z");
+    assert.deepEqual(current.versions[2].fieldOrigins.marketBelief, preReview.versions[1].fieldOrigins.marketBelief);
+    await clickVisible("#research-due-only");
+    await waitFor(`document.querySelector("#research-due-only").checked && ${list}.length === 1 && ${list}[0].textContent.includes("待检查")`, "new schedule appears in due filter");
+    await clickVisible("[data-review-observe]");
+    await waitFor(`document.activeElement === ${note}`, "reopen the scheduled record");
+    await setField("观察内容 / 感悟", "合成观察，保持日期不变。");
+    await clickVisible(saveObservation);
+    await waitFor(`${records}.length === 2 && ${receipt}?.textContent.includes("保留原检查安排")`, "keep the original date");
+    const retained = (await store.snapshot()).theses[0];
+    assert.deepEqual(retained.versions, current.versions, "keeping the plan does not create an extra judgment version");
+    assert.equal(await js(`${list}.length`), 1);
+
+    // Simulate another local save while a user is editing. A stale instruction
+    // to clear a date must not silently apply to a different version.
+    await clickVisible("[data-review-observe]");
+    await waitFor(`document.activeElement === ${note}`, "reopen for closing the check");
+    await setField("本次观察", "confirmed");
+    await setField("观察内容 / 感悟", "合成观察，已核对更新后的判断。");
+    await setField("检查安排", "complete");
+    await js(`${note}.setSelectionRange(2, 4)`);
+    const revised = await store.revise(thesisId, { expectedRevision: retained.revision, fields: { myView: "演示：另一处保存的更新判断。" } });
+    await refreshEditor();
+    assert.deepEqual(await js(`[${note}.selectionStart, ${note}.selectionEnd]`), [2, 4]);
+    assert.equal(await js(`document.querySelector("${saveObservation}").disabled`), true, "stale save is blocked");
+    assert.equal(await js(`document.querySelector("${form}").textContent.includes("草稿基于 v3")`), true);
+    await clickVisible(form + " button[type=button]");
+    await waitFor(`document.querySelector("#research-observation-plan").value === "keep" && !document.querySelector("${saveObservation}").disabled`, "explicitly acknowledge the changed version");
+    assert.equal(await js(`${note}.value`), "合成观察，已核对更新后的判断。");
+    assert.equal(requests.filter(item => item.method === "addObservation").length, 2);
+    await setField("检查安排", "complete");
+    await clickVisible(saveObservation);
+    await waitFor(`${records}.length === 3 && ${receipt}?.textContent.includes("已结清本次检查") && ${list}.length === 0`, "closing removes the due item");
+    current = (await store.snapshot()).theses[0];
+    assert.deepEqual(current.versions.slice(0, 4), revised.versions);
+    assert.equal(current.versions[4].fields.nextReviewAt, null);
+    assert.deepEqual(current.observations.map(row => row.thesisVersion), [2, 3, 4]);
+    assert.deepEqual(current.reviewLinks, preReview.reviewLinks);
+    await clickVisible(".research-observations .research-record:last-child summary");
+    await waitFor(`${records}[2].querySelector("details").open`, "open the oldest judgment in history");
+    const original = await js(`${records}[2].querySelector("details").innerText`);
+    assert.ok(original.includes(originalVersion.fields.myView) && original.includes(preReview.versions[1].fields.nextTrigger));
+    assert.ok(!original.includes(revised.versions[3].fields.myView), "older observation never borrows the latest judgment");
+    fs.writeFileSync(path.join(output, "research-original.png"), (await win.webContents.capturePage()).toPNG());
+    const readsBeforeRefresh = snapshotReads;
+    await clickVisible("#research-refresh");
+    await waitFor(`!document.querySelector("#research-refresh").disabled && ${records}.length === 3 && !${records}[2].querySelector("details").open`, "observation re-read from the store");
+    assert.ok(snapshotReads > readsBeforeRefresh, "refresh loaded the saved observations");
+    assert.equal(await js(`${records}.length === 3 && ${list}.length === 0 && document.querySelector(".research-eyebrow").textContent.includes("未安排下次检查")`), true);
+    assert.equal(reviewSnapshotReads, 1, "IBKR holding research never loads the full broker review snapshot");
+    assert.equal(runs.length, 1, "manual observations never execute a model");
+    assert.equal(requests.filter(item => item.method === "addObservation").length, 3);
     assert.deepEqual(errors, [], "renderer must not emit console errors");
     assert.equal(blockedNetworkRequests, 0, "synthetic renderer never even attempts outside network");
-    const report = { schemaVersion: "research-ui-smoke/v1", syntheticOnly: true, memoryStoreOnly: true, realAccountAccess: false, realModelCalls: 0, realHarnessStarts: 0, blockedNetworkRequests, snapshotReads, reviewSnapshotReads, syntheticSessionCreates: sessions.length, syntheticRuns: runs.length, thesisId, judgmentVersions: current.versions.length, evidenceRecords: current.evidence.length, reviewLinks: current.reviewLinks.length, checks: ["lazy research only", "one-line create", "numeric zero with complete units", "one persistent synthetic session/run", "result recovered and operation settled", "null field never clears original", "AI source opt-in and provenance", "explicit edited adoption", "exact current-account cycle link", "original cycle navigation", "independent vertical scrolling", "compact width without horizontal overflow"], interactive, screenshots: ["research-mainline.png", "research-compact.png"] };
+    const report = {
+      schemaVersion: "research-ui-smoke/v1", syntheticOnly: true, memoryStoreOnly: true, realAccountAccess: false, realModelCalls: 0, realHarnessStarts: 0,
+      blockedNetworkRequests, snapshotReads, reviewSnapshotReads, syntheticSessionCreates: sessions.length, syntheticRuns: runs.length, thesisId,
+      judgmentVersions: current.versions.length, evidenceRecords: current.evidence.length, reviewLinks: current.reviewLinks.length,
+      observations: current.observations.length, observedVersions: current.observations.map(row => row.thesisVersion), pointerClicks,
+      checks: [
+        "holding review and rescheduled check", "IBKR has no Longbridge order path", "lazy research only", "one-line create",
+        "numeric zero with complete units", "one persistent synthetic session/run", "result recovered and operation settled",
+        "null field never clears original", "AI source opt-in and provenance", "explicit edited adoption", "exact current-account cycle link",
+        "original cycle navigation", "independent vertical scrolling", "compact width without horizontal overflow",
+        "late result keeps editor focus and text selection", "visible observation receipt", "due filter after reschedule, keep and close",
+        "stale close requires renewed approval", "oldest observation opens its original judgment", "closed check persists on refresh",
+      ],
+      interactive, screenshots: ["research-mainline.png", "research-compact.png", "research-original.png"],
+    };
     fs.writeFileSync(path.join(output, "result.json"), JSON.stringify(report, null, 2));
     process.stdout.write(JSON.stringify({ output, ...report }) + "\n");
     if (interactive) {

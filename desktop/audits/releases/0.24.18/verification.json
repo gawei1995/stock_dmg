@@ -1,0 +1,2000 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-12-17T18:04:24.172Z",
+  "status": "verified_local_build",
+  "releaseStatus": "not_published",
+  "target": "mac",
+  "reproducibility": "Source and dependency inputs are recorded; byte-identical DMG output is not promised because packaging metadata can vary.",
+  "app": {
+    "name": "trading-cockpit-desktop",
+    "productName": "交易驾驶舱",
+    "version": "0.24.18"
+  },
+  "source": {
+    "algorithm": "sha256",
+    "treeHash": "093ae9eb7d974e38f59e89004932aa2b1697aabe299ecf267f287395dcd17e76",
+    "files": [
+      {
+        "path": "assets/icon.png",
+        "kind": "file",
+        "bytes": 630026,
+        "mode": 420,
+        "sha256": "5ad84de5937fde5fe41315544f6d12de8c4474a2108bc632f27fb79c75ed05dd"
+      },
+      {
+        "path": "assets/icon.svg",
+        "kind": "file",
+        "bytes": 1886,
+        "mode": 420,
+        "sha256": "7d7030425431075ec149ef17c3d44748e48bdf4a89ff76f2c6b11c88cb79eee0"
+      },
+      {
+        "path": "main.mjs",
+        "kind": "file",
+        "bytes": 255056,
+        "mode": 420,
+        "sha256": "1578d705506273ce59ea85b98560ee05f036f3942a349c277e825e10c9b4fda9"
+      },
+      {
+        "path": "package-lock.json",
+        "kind": "file",
+        "bytes": 159732,
+        "mode": 420,
+        "sha256": "0942f320c8ee0ae539dcd24ba4580b0bc4d5deaa06fb3be022b03a30ac621dfa"
+      },
+      {
+        "path": "package.json",
+        "kind": "file",
+        "bytes": 1683,
+        "mode": 420,
+        "sha256": "c9f0d07cadc550dcd38bc946248ef420def287d16a0b59dae291feea63829f24"
+      },
+      {
+        "path": "preload.cjs",
+        "kind": "file",
+        "bytes": 7907,
+        "mode": 420,
+        "sha256": "53d66da70d3410f526ec69a25ceef6f02556cb7c0a59b19843b35946d0d7a428"
+      },
+      {
+        "path": "renderer/health.css",
+        "kind": "file",
+        "bytes": 6086,
+        "mode": 420,
+        "sha256": "bfb3ac3f15b546686622a61e6a482644d93f9da1900a84bd6c3121cd99c1ae20"
+      },
+      {
+        "path": "renderer/health.js",
+        "kind": "file",
+        "bytes": 11304,
+        "mode": 420,
+        "sha256": "a1587067e2325cf62d6927693165990e66fc3950210dcd6b1e2101a4c0020200"
+      },
+      {
+        "path": "renderer/index.html",
+        "kind": "file",
+        "bytes": 77591,
+        "mode": 420,
+        "sha256": "e5a6b330737a07b99fe6ef93b3aacec17234d1ce3a50c98eb2215fd8e00d2912"
+      },
+      {
+        "path": "renderer/markdown.js",
+        "kind": "file",
+        "bytes": 16776,
+        "mode": 420,
+        "sha256": "1105854a8ec68e342639411d2bff15052c5d19ed41ab58af4febd4dc19b8ad4b"
+      },
+      {
+        "path": "renderer/overview.css",
+        "kind": "file",
+        "bytes": 7784,
+        "mode": 420,
+        "sha256": "13f636695785168be598476ca48909955f457f05d47263cd8021433d550e29f4"
+      },
+      {
+        "path": "renderer/overview.js",
+        "kind": "file",
+        "bytes": 24225,
+        "mode": 420,
+        "sha256": "37f34339cf4d4663e8082b164a7fefa0b6d5d96557262927f623e9dd718f188e"
+      },
+      {
+        "path": "renderer/radar-view.js",
+        "kind": "file",
+        "bytes": 4346,
+        "mode": 420,
+        "sha256": "e1d8eddebbf6f06fb9212a0345ef7d4c8edbc7274b80de16a616e7bc1e956924"
+      },
+      {
+        "path": "renderer/radar.css",
+        "kind": "file",
+        "bytes": 9396,
+        "mode": 420,
+        "sha256": "6ad484c3127b0cade51f5fdf37f95561059a35e8aaf94927242ee07da154b286"
+      },
+      {
+        "path": "renderer/renderer.js",
+        "kind": "file",
+        "bytes": 260411,
+        "mode": 420,
+        "sha256": "2b4a7a9a62b342bad9d630001664e8c932fee2718e1adac162f54ada558cbc70"
+      },
+      {
+        "path": "renderer/research.css",
+        "kind": "file",
+        "bytes": 9189,
+        "mode": 420,
+        "sha256": "1365282bbd4db46e2ac3c2a3cba2d8f1d6af0f7114712eb354223c8c73bb95fc"
+      },
+      {
+        "path": "renderer/research.js",
+        "kind": "file",
+        "bytes": 47963,
+        "mode": 420,
+        "sha256": "154bd12dcbc5d7fc181eb5f725c9643b527ea4f70cc6768588132320ea15b46a"
+      },
+      {
+        "path": "renderer/review-agenda.js",
+        "kind": "file",
+        "bytes": 10461,
+        "mode": 420,
+        "sha256": "d1de4e11456116013f9acf14af875b206b9ba55c932b49b4bf278b9e3cfa0ba7"
+      },
+      {
+        "path": "renderer/review.css",
+        "kind": "file",
+        "bytes": 50568,
+        "mode": 420,
+        "sha256": "cb893139211acf1b112b7d85bb456c19964650a01b65f8b8863d57e089c2cd6c"
+      },
+      {
+        "path": "renderer/review.js",
+        "kind": "file",
+        "bytes": 266579,
+        "mode": 420,
+        "sha256": "433e80d101edaae8ea3c8638b0d806562d4a425b847ed171b1283e69b003b076"
+      },
+      {
+        "path": "renderer/styles.css",
+        "kind": "file",
+        "bytes": 66814,
+        "mode": 420,
+        "sha256": "2de8adb98bf6a5e272a8611ee6582ac7aa6c9f8d87102947424b18a707c13b1b"
+      },
+      {
+        "path": "scripts/audit-production-dependencies.mjs",
+        "kind": "file",
+        "bytes": 5927,
+        "mode": 420,
+        "sha256": "d2191ddc567b53acee19b018af4a0492276fb5f3122ab363a7f9365a323a793f"
+      },
+      {
+        "path": "scripts/release-manifest.mjs",
+        "kind": "file",
+        "bytes": 7910,
+        "mode": 420,
+        "sha256": "5edabd7c59a86cff346c0bcf977052aba1a147a8b24133bdcedba7ae5325931a"
+      },
+      {
+        "path": "scripts/verify-release.mjs",
+        "kind": "file",
+        "bytes": 11705,
+        "mode": 420,
+        "sha256": "081bbb0bf503ecec1fe55226eba04a3e4974d74944abc6c84909f240929cde72"
+      },
+      {
+        "path": "src/brokers/ibkr-client.mjs",
+        "kind": "file",
+        "bytes": 14645,
+        "mode": 420,
+        "sha256": "565ccb56b1dea8625280a522f29b8a00e5dc02ac595e6b8d3a5ffa04b4f8bfa3"
+      },
+      {
+        "path": "src/brokers/ibkr-market-overview.mjs",
+        "kind": "file",
+        "bytes": 4849,
+        "mode": 420,
+        "sha256": "6c9bbcd9931c41e12400db90d9703f5228698fca53f534320ea2d166dc401c34"
+      },
+      {
+        "path": "src/brokers/ibkr-tws.mjs",
+        "kind": "file",
+        "bytes": 11657,
+        "mode": 420,
+        "sha256": "f57e883b9b290c9908ec4e61ea5b55f47573d5f2ed5de0597b0f0649e3085803"
+      },
+      {
+        "path": "src/brokers/tws-application.mjs",
+        "kind": "file",
+        "bytes": 2554,
+        "mode": 420,
+        "sha256": "8c6facd662ab762133587cc510d7456aa84f6646b9ff1583cd7de3b55562904b"
+      },
+      {
+        "path": "src/config/symbol-map.mjs",
+        "kind": "file",
+        "bytes": 886,
+        "mode": 420,
+        "sha256": "77bbb21bfbfd186d0b05fc91e60355daf3958dbaee1cac712f788a204b89f17b"
+      },
+      {
+        "path": "src/data/account-scope-identity.mjs",
+        "kind": "file",
+        "bytes": 16304,
+        "mode": 420,
+        "sha256": "80535446b3c3d827c2131e948a3e7ad79528c68397bdee8fac54f505f4505a3b"
+      },
+      {
+        "path": "src/data/agent-result-store.mjs",
+        "kind": "file",
+        "bytes": 3972,
+        "mode": 420,
+        "sha256": "eb7746db2925a5aef8ead6a66f9e5335ede1aa164289eba45858024ca7a05ba8"
+      },
+      {
+        "path": "src/data/authorization-generation.mjs",
+        "kind": "file",
+        "bytes": 4036,
+        "mode": 420,
+        "sha256": "0540b1e1234c1bd884972ce6e645a4c156060781921cfa3c95bfdaba5ecd90e6"
+      },
+      {
+        "path": "src/data/broker-portfolios.mjs",
+        "kind": "file",
+        "bytes": 9906,
+        "mode": 420,
+        "sha256": "166995b66fbcd63d0dde5844f3a3f882256b0726ed258571e983c670360c0f30"
+      },
+      {
+        "path": "src/data/freshness.mjs",
+        "kind": "file",
+        "bytes": 4351,
+        "mode": 420,
+        "sha256": "4ade6ef6b1eed295b7122b5c726da94e12d8a655e512bf6d362ea310c27f36bf"
+      },
+      {
+        "path": "src/data/ibkr-portfolio.mjs",
+        "kind": "file",
+        "bytes": 8984,
+        "mode": 420,
+        "sha256": "0f718b82b72e9e2908f42ca85180f2c3d07567ef0a42db8f9494d9641592554f"
+      },
+      {
+        "path": "src/data/market-history-store.mjs",
+        "kind": "file",
+        "bytes": 8806,
+        "mode": 420,
+        "sha256": "21ec7fdb1345845346a16257369906b5192c7f63aba998dc2b729c46b7a9f43d"
+      },
+      {
+        "path": "src/data/market-overview.mjs",
+        "kind": "file",
+        "bytes": 16252,
+        "mode": 420,
+        "sha256": "6864358367615764f58b2546ed4d57baff32baf456f757a25780477ea6315815"
+      },
+      {
+        "path": "src/data/market-series-store.mjs",
+        "kind": "file",
+        "bytes": 9826,
+        "mode": 420,
+        "sha256": "4c7b9a855e8c9a9248871babb46475741f49473f1593a3edbbdc12d72348042f"
+      },
+      {
+        "path": "src/data/normalize.mjs",
+        "kind": "file",
+        "bytes": 29638,
+        "mode": 420,
+        "sha256": "9c3408e02d693ea227c2a621a4737ebd3d8541430f83cf9a8de0a9ffc34edc59"
+      },
+      {
+        "path": "src/data/portfolio-service.mjs",
+        "kind": "file",
+        "bytes": 52645,
+        "mode": 420,
+        "sha256": "bb9613f12e4e9c626d0f3268f393b2c63f1cb7ef74e96933a212e4f4b9b9416c"
+      },
+      {
+        "path": "src/data/portfolio-snapshot-store.mjs",
+        "kind": "file",
+        "bytes": 39905,
+        "mode": 420,
+        "sha256": "76797be2ccb2307c7e66064385b5ae482f0dd375b6828d476c9a5cb8595ad179"
+      },
+      {
+        "path": "src/data/portfolio-valuation-gate.mjs",
+        "kind": "file",
+        "bytes": 37201,
+        "mode": 420,
+        "sha256": "fc8d23d1aed4a677163b42264d3f5927a57cc3321e8b4de2cea6ab9fc1fcb5a5"
+      },
+      {
+        "path": "src/data/reference-fx.mjs",
+        "kind": "file",
+        "bytes": 6432,
+        "mode": 420,
+        "sha256": "6b9e9e382aee546cd1470e9392afc563deba038747319eb352fa43890661cd61"
+      },
+      {
+        "path": "src/data/research-thesis-store.mjs",
+        "kind": "file",
+        "bytes": 37737,
+        "mode": 420,
+        "sha256": "7c0035e5b7679b92b962716446faca8c240976867a87a8d48bb0cfb3d25b50ee"
+      },
+      {
+        "path": "src/data/review-cycle-store.mjs",
+        "kind": "file",
+        "bytes": 118010,
+        "mode": 420,
+        "sha256": "50c2eb6bfcf03cda61957ac9873d68fa2587a72989dd9f5f0f6560da4ec5e95b"
+      },
+      {
+        "path": "src/data/review-store.mjs",
+        "kind": "file",
+        "bytes": 95513,
+        "mode": 420,
+        "sha256": "0ae2da240ca5f1736ed60fd4af807a97bba60c01e6fec8c11ad1070bf2b3e227"
+      },
+      {
+        "path": "src/data/snapshot-background-reliability.mjs",
+        "kind": "file",
+        "bytes": 22349,
+        "mode": 420,
+        "sha256": "0d55d63a66adcf084c67d54a1ac4113a644fff5627742808dc6137ca1649e57c"
+      },
+      {
+        "path": "src/data/snapshot-coverage-reconcile.mjs",
+        "kind": "file",
+        "bytes": 3191,
+        "mode": 420,
+        "sha256": "7f9dbfd82b6d34aca318575634d3a2c4beb427600a4ae48766fedb1c7e5cfdd4"
+      },
+      {
+        "path": "src/data/snapshot-coverage.mjs",
+        "kind": "file",
+        "bytes": 20658,
+        "mode": 420,
+        "sha256": "205211ac426f09430c9402b2072ebaae7135509efaf3c7a0aff9c0946712059a"
+      },
+      {
+        "path": "src/data/technical-linkage-store.mjs",
+        "kind": "file",
+        "bytes": 10625,
+        "mode": 420,
+        "sha256": "92c9abe9142ae07205227f122bd3df79d01ff97b13b5bce82576ab965cc151fb"
+      },
+      {
+        "path": "src/data/technical-radar-service.mjs",
+        "kind": "file",
+        "bytes": 27026,
+        "mode": 420,
+        "sha256": "8f35a1cf8f8b0be2933683b25dbaebfdfb0e46ac1eed706263b9f2040ba6771f"
+      },
+      {
+        "path": "src/data/technical-radar-store.mjs",
+        "kind": "file",
+        "bytes": 14500,
+        "mode": 420,
+        "sha256": "c5a4125f036eb092fce5ec9f9b5a26696cbdcc1734c9367ec2eca09a1809de4d"
+      },
+      {
+        "path": "src/data/technical-watchlist-store.mjs",
+        "kind": "file",
+        "bytes": 6623,
+        "mode": 420,
+        "sha256": "ce5199ce611aa836b650217b444bb43a7b4c8ce0aacd5bd2494346f3b7a6c90a"
+      },
+      {
+        "path": "src/data/trade-history-service.mjs",
+        "kind": "file",
+        "bytes": 112628,
+        "mode": 420,
+        "sha256": "7fe1b00249f31f73a0df207fe7e18af7298a96ac573789cadf0563c4bd029ca9"
+      },
+      {
+        "path": "src/engine/agent.mjs",
+        "kind": "file",
+        "bytes": 116928,
+        "mode": 420,
+        "sha256": "189e471e8b3e648b551fd27f856433024ec59ddff90ca1185863025d4151eddb"
+      },
+      {
+        "path": "src/engine/anchored-vwap.mjs",
+        "kind": "file",
+        "bytes": 12842,
+        "mode": 420,
+        "sha256": "f17f24ec451d54ed7090e8a950f34c7d8d1fae89b1c7ea571ffad136bae87672"
+      },
+      {
+        "path": "src/engine/broker-tool-policy.mjs",
+        "kind": "file",
+        "bytes": 8047,
+        "mode": 420,
+        "sha256": "69d7ce1afc58c618957d0c1cbf16f306cd3e7e6fe6ae07fc279f1642acb7e2cd"
+      },
+      {
+        "path": "src/engine/chat-readiness.mjs",
+        "kind": "file",
+        "bytes": 1487,
+        "mode": 420,
+        "sha256": "5ef33910fea0de311c543b4de82d7e330f07a40db2cd0275c37c2e3a41e16a8f"
+      },
+      {
+        "path": "src/engine/codex-app-catalog.mjs",
+        "kind": "file",
+        "bytes": 3955,
+        "mode": 420,
+        "sha256": "d1e69f84befc018d306a0720042fce7089238de71885bc38873f44336ff3ea0c"
+      },
+      {
+        "path": "src/engine/codex-model-policy.mjs",
+        "kind": "file",
+        "bytes": 5331,
+        "mode": 420,
+        "sha256": "58a9d92130384afe6c1db9c67031c440ab028a25eddba1343578839c36333b31"
+      },
+      {
+        "path": "src/engine/codex-network.mjs",
+        "kind": "file",
+        "bytes": 6335,
+        "mode": 420,
+        "sha256": "b7e355f7413294c2cb52254873833fc45759f2c90eb2f2ce2b63f62a9310278d"
+      },
+      {
+        "path": "src/engine/codex-turn-history.mjs",
+        "kind": "file",
+        "bytes": 5460,
+        "mode": 420,
+        "sha256": "b97a7e87fbecdee5b6d71fde07df0bcd28e8bbbd75f435cdcb1949f8151edd6a"
+      },
+      {
+        "path": "src/engine/codex-workspace.mjs",
+        "kind": "file",
+        "bytes": 373864,
+        "mode": 420,
+        "sha256": "e1c52892ae39855daee8d9884ea95dd550d70bdf7db0f8dba4a4ccbe0b86c1ea"
+      },
+      {
+        "path": "src/engine/cost-concentration.mjs",
+        "kind": "file",
+        "bytes": 20718,
+        "mode": 420,
+        "sha256": "1c64fc50be472ec1e367d3fc2f09382218d37b894b73d253428bd359810ae711"
+      },
+      {
+        "path": "src/engine/daily-sequence.mjs",
+        "kind": "file",
+        "bytes": 15585,
+        "mode": 420,
+        "sha256": "29131f6fd51bcd3e91ad5de8c940822c945e48883f0af1efc63c91e5e44d5632"
+      },
+      {
+        "path": "src/engine/fx-evidence.mjs",
+        "kind": "file",
+        "bytes": 1899,
+        "mode": 420,
+        "sha256": "3f051824c15c3fb8b2568a842e1b461ed5adf0df4275648e316e695443a0fbfe"
+      },
+      {
+        "path": "src/engine/market-evidence.mjs",
+        "kind": "file",
+        "bytes": 9001,
+        "mode": 420,
+        "sha256": "55e32344b41c5d3be1ffe34b6bb6db5445b2e5221cee398eb5cc3c519b1a5d9b"
+      },
+      {
+        "path": "src/engine/numeric-claim-audit.mjs",
+        "kind": "file",
+        "bytes": 18320,
+        "mode": 420,
+        "sha256": "03782dc6416722dbc1091d26fe80148fa9fbf39a27f872ca1f7d42855288b4fc"
+      },
+      {
+        "path": "src/engine/numeric-evidence-adapter.mjs",
+        "kind": "file",
+        "bytes": 12013,
+        "mode": 420,
+        "sha256": "20a364fe23771cb2351a527007093ab62028353438c8ec3f8f58ad70394c5694"
+      },
+      {
+        "path": "src/engine/numeric-evidence.mjs",
+        "kind": "file",
+        "bytes": 19617,
+        "mode": 420,
+        "sha256": "11834a6704162d61b0c29e5c95af2a940862e1910b16598cdeba6aaa06730b3a"
+      },
+      {
+        "path": "src/engine/overview-context.mjs",
+        "kind": "file",
+        "bytes": 2906,
+        "mode": 420,
+        "sha256": "cd36877e6983b08f21792b9d9eff6d72b191d24c90b152f52d034ffb803ea213"
+      },
+      {
+        "path": "src/engine/read-only-guard-diagnostics.mjs",
+        "kind": "file",
+        "bytes": 9981,
+        "mode": 420,
+        "sha256": "e735f89d0030b0e68d083a9fc63f25538bbf9b7a113a1fc49667330b9b973a4e"
+      },
+      {
+        "path": "src/engine/research-contract.mjs",
+        "kind": "file",
+        "bytes": 10474,
+        "mode": 420,
+        "sha256": "f6a37b149b9b6e383284456f68b541286cd471fd7f8f9827f83a2aaa68c26885"
+      },
+      {
+        "path": "src/engine/restricted-tool-policy.mjs",
+        "kind": "file",
+        "bytes": 4892,
+        "mode": 420,
+        "sha256": "4fedc39c02a20d0089ae9a131e220ea770e6e0c04dc39ad90d3ac0b8c2ae5fa1"
+      },
+      {
+        "path": "src/engine/review-evidence-delivery.mjs",
+        "kind": "file",
+        "bytes": 15385,
+        "mode": 420,
+        "sha256": "d63a17aa7eb542fd408b42f964e147917190820a4246a47a5c4ea5b3581ff098"
+      },
+      {
+        "path": "src/engine/review-thread-binding.mjs",
+        "kind": "file",
+        "bytes": 6017,
+        "mode": 420,
+        "sha256": "7d44ba1139ea524da4822b1d2ca6953237a6881ee659e368fe8ee08ab96b412e"
+      },
+      {
+        "path": "src/engine/technical-numeric-evidence.mjs",
+        "kind": "file",
+        "bytes": 10744,
+        "mode": 420,
+        "sha256": "d17c23d359f14bb0c55e663f47d42cb62f6ee9795f2107fdf5005b11ab3b8046"
+      },
+      {
+        "path": "src/engine/technical-v2.mjs",
+        "kind": "file",
+        "bytes": 26164,
+        "mode": 420,
+        "sha256": "46116ea5ed743efeadd9bc30c88c5d5ffbcb273f93d2d3ca835b20dcb859a992"
+      },
+      {
+        "path": "src/engine/technical.mjs",
+        "kind": "file",
+        "bytes": 20698,
+        "mode": 420,
+        "sha256": "50d01f737da5af3970cd5564c14d65c2045ce86ac5f3aeff670c42f2c8d59b3f"
+      },
+      {
+        "path": "src/engine/tier-a-technical-scan.mjs",
+        "kind": "file",
+        "bytes": 49535,
+        "mode": 420,
+        "sha256": "d32fdb31d14a7ba56a6668eabf38315182248bc7283b86e5599960897b29053a"
+      },
+      {
+        "path": "src/engine/tier-b-technical-evidence.mjs",
+        "kind": "file",
+        "bytes": 67828,
+        "mode": 420,
+        "sha256": "fc6d7d6279e7b75e92b0a8801642327ac70a90d338d09703e6ce17d7dfd34740"
+      },
+      {
+        "path": "src/engine/tradingview-mcp-policy.mjs",
+        "kind": "file",
+        "bytes": 2642,
+        "mode": 420,
+        "sha256": "0f6307f2ba32e19db61f2b3067a3f0cb513606eaf2c56d63e1f22b55b00507f3"
+      },
+      {
+        "path": "src/engine/workspace-review-skills.mjs",
+        "kind": "file",
+        "bytes": 6489,
+        "mode": 420,
+        "sha256": "7aaf077c8ef8c8718527d0b4b927c968de71657065d915e9ffe59335be6a5bf5"
+      },
+      {
+        "path": "src/mcp/longbridge-client.mjs",
+        "kind": "file",
+        "bytes": 21458,
+        "mode": 420,
+        "sha256": "b80944f65f7952f6cc627b141ebe7595b9f425debbf8875fdc9a7eab0fee7b6d"
+      },
+      {
+        "path": "src/mcp/loopback-callback.mjs",
+        "kind": "file",
+        "bytes": 4900,
+        "mode": 420,
+        "sha256": "638200736c7c6076a84f7a1143001388bc76b792a4647cfbc8f20663827eac3d"
+      },
+      {
+        "path": "src/mcp/oauth-provider.mjs",
+        "kind": "file",
+        "bytes": 6897,
+        "mode": 420,
+        "sha256": "df902089e1ccaff22185dd9d237641efb62cde4c9f378a0cb0d5f711f4b29d03"
+      },
+      {
+        "path": "src/mcp/proxy-aware-fetch.mjs",
+        "kind": "file",
+        "bytes": 439,
+        "mode": 420,
+        "sha256": "9b011930b81b75980fd50b005e09c71ddfb2f8739d569e8fad248a698f5e81d6"
+      },
+      {
+        "path": "src/review/evidence/registry.mjs",
+        "kind": "file",
+        "bytes": 3994,
+        "mode": 420,
+        "sha256": "d63d90a5adc7f275cf1385283f577805aa383f2d5146771d09cbe48c82de2116"
+      },
+      {
+        "path": "src/review/research-links.mjs",
+        "kind": "file",
+        "bytes": 4577,
+        "mode": 420,
+        "sha256": "87dddea76f94deb1772d9cc992e8af9dc866850434e73e792ee6ff0520da7e52"
+      },
+      {
+        "path": "src/review/review-analysis.mjs",
+        "kind": "file",
+        "bytes": 15356,
+        "mode": 420,
+        "sha256": "cb055c22ec277d0129ddb699a2e259ece9e6440b8eb3679a85499d4d1d1da0c4"
+      },
+      {
+        "path": "src/review/review-calendar.mjs",
+        "kind": "file",
+        "bytes": 4243,
+        "mode": 420,
+        "sha256": "54ef61a99f1b6d5d03925d88c544f03deb195f2f50fed9435dd69f71461b0dd1"
+      },
+      {
+        "path": "src/review/review-case-migration.mjs",
+        "kind": "file",
+        "bytes": 14534,
+        "mode": 420,
+        "sha256": "eb6a95f80904283cdb2c98728a77ef3c88fa8ad9740593ea0379aa2facc13e47"
+      },
+      {
+        "path": "src/review/review-cycle-analysis.mjs",
+        "kind": "file",
+        "bytes": 68795,
+        "mode": 420,
+        "sha256": "8258c86357020ebb6fdef81344c5b17454a5b14382885077881752bf5c8fbf59"
+      },
+      {
+        "path": "src/review/review-cycle-outcome-metrics.mjs",
+        "kind": "file",
+        "bytes": 35180,
+        "mode": 420,
+        "sha256": "5ee24122e30290948da37c8faf50f8bb3aedc208328fda23ed428f899c8d676a"
+      },
+      {
+        "path": "src/review/review-learning-source.mjs",
+        "kind": "file",
+        "bytes": 7276,
+        "mode": 420,
+        "sha256": "1b387fbb7913cdc1116bd16ee7c7892686dda7e1f182c8e05b3a3381f089d32c"
+      },
+      {
+        "path": "src/review/review-reconciliation.mjs",
+        "kind": "file",
+        "bytes": 36083,
+        "mode": 420,
+        "sha256": "8f21ed6221c4ef3dc42ed03046ee342d64fd6ead45cae76835c0805c10276b5d"
+      },
+      {
+        "path": "src/review/review-set-metrics.mjs",
+        "kind": "file",
+        "bytes": 9592,
+        "mode": 420,
+        "sha256": "1e547e25f2673e1d6d7b3974aae180e275c362fe5a691990d3261f17259b5558"
+      },
+      {
+        "path": "src/review/review-technical-validation.mjs",
+        "kind": "file",
+        "bytes": 44607,
+        "mode": 420,
+        "sha256": "cb41b64c9519f284571b4797eecb03cf102b2d1f9e9109f18d16abf6485de3b0"
+      },
+      {
+        "path": "src/review/review-trade-price-path.mjs",
+        "kind": "file",
+        "bytes": 41610,
+        "mode": 420,
+        "sha256": "da3f9fa49d43f2bd948093b312cf4c17d1ed185391804ebfa11d09b4fd07d116"
+      },
+      {
+        "path": "src/review/review-validation-candidates.mjs",
+        "kind": "file",
+        "bytes": 11745,
+        "mode": 420,
+        "sha256": "1a012566ef12dfdc2f9079c2971de78b3c614ac723ea2e00977f079b9e65124e"
+      },
+      {
+        "path": "src/review/review-workflow.mjs",
+        "kind": "file",
+        "bytes": 4933,
+        "mode": 420,
+        "sha256": "bfb46060f1a92b75bed4e565f1e0b26f196c9da0b87711b86991511e1b51e1a7"
+      },
+      {
+        "path": "src/runtime/system-health.mjs",
+        "kind": "file",
+        "bytes": 28433,
+        "mode": 420,
+        "sha256": "3f8f83fa4d2e5a1dd1d2b11d350654c89d95da5101f70353dd9877affe77c23a"
+      },
+      {
+        "path": "src/runtime/view-events.mjs",
+        "kind": "file",
+        "bytes": 2565,
+        "mode": 420,
+        "sha256": "60ad3100757abfbd793b3f70ef8689f4e462b2ef5655e2f4c1c7cf7af62f64c5"
+      },
+      {
+        "path": "src/security/archive-backup-capacity.mjs",
+        "kind": "file",
+        "bytes": 5407,
+        "mode": 420,
+        "sha256": "6ab4dc53eb5426e86c417470220535752f7c7635e45ae7b701cf86ab886ae53c"
+      },
+      {
+        "path": "src/security/business-state-store.mjs",
+        "kind": "file",
+        "bytes": 16362,
+        "mode": 420,
+        "sha256": "c4b56d0e0e5dedf2a972825442ec579338957303dc65099c54462b8d7e549945"
+      },
+      {
+        "path": "src/security/encrypted-store.mjs",
+        "kind": "file",
+        "bytes": 9914,
+        "mode": 420,
+        "sha256": "04c54eec8e33a95c0275c5eb09bd952fc3712d7471ff0f04bcdf2963e69ab57f"
+      },
+      {
+        "path": "src/security/navigation.mjs",
+        "kind": "file",
+        "bytes": 2591,
+        "mode": 420,
+        "sha256": "03da0dcdccd4c604ecf8841ed7f5f4754f5a783c8fb4b7768383b853834022ca"
+      },
+      {
+        "path": "src/security/segmented-ledger-store.mjs",
+        "kind": "file",
+        "bytes": 34594,
+        "mode": 420,
+        "sha256": "2d9d58ed0df55bad88a7bcad5d78a6b240cb8b282fc0146b087a23633518a2a0"
+      },
+      {
+        "path": "src/security/trusted-backup-bundle.mjs",
+        "kind": "file",
+        "bytes": 43837,
+        "mode": 420,
+        "sha256": "4f2cee2652ce6537a39cc743dc048421fa85d93118a68d2edfc0c8ca348103f9"
+      },
+      {
+        "path": "tests/account-scope-identity.test.mjs",
+        "kind": "file",
+        "bytes": 9708,
+        "mode": 420,
+        "sha256": "418aa9315378cfdec3af6e34b471880ffeadd24184d8345109d1dae697318d2d"
+      },
+      {
+        "path": "tests/agent-capabilities-host.test.mjs",
+        "kind": "file",
+        "bytes": 1023,
+        "mode": 420,
+        "sha256": "d714a891afba9ffaf6cb345135ac8e3367ce76b6cae3efae5cb39f2e94565446"
+      },
+      {
+        "path": "tests/agent-network-host.test.mjs",
+        "kind": "file",
+        "bytes": 5154,
+        "mode": 420,
+        "sha256": "071e580657e95596ce9cf19db57237fb227b24ccb8f6c09ee67bf9a4c4d537ef"
+      },
+      {
+        "path": "tests/agent-network-renderer.test.mjs",
+        "kind": "file",
+        "bytes": 13676,
+        "mode": 420,
+        "sha256": "7b43d6ee651b56b5959606035bc9612b32f86844acddb1a35d73a5fa548078ea"
+      },
+      {
+        "path": "tests/agent-progress-renderer.test.mjs",
+        "kind": "file",
+        "bytes": 2240,
+        "mode": 420,
+        "sha256": "ec9d151da26e575ed7dba27fa2fc8b3cff5519b7e5a0b2ab5cc75bd6a9df8710"
+      },
+      {
+        "path": "tests/agent-result-store.test.mjs",
+        "kind": "file",
+        "bytes": 4023,
+        "mode": 420,
+        "sha256": "704ab13c412029e86dfac1fa436e44f78cf75db41211824cee8de0d905514f9b"
+      },
+      {
+        "path": "tests/agent.test.mjs",
+        "kind": "file",
+        "bytes": 49058,
+        "mode": 420,
+        "sha256": "809488ac4eee855426fe2ffb8dd8db827433b0429e6c50d43bee9e34fbc917f7"
+      },
+      {
+        "path": "tests/anchored-vwap.test.mjs",
+        "kind": "file",
+        "bytes": 8349,
+        "mode": 420,
+        "sha256": "43708f28a6f81a983f11a8d4349f7fc69b741e7552ef8501356b4610feb678bd"
+      },
+      {
+        "path": "tests/archive-backup-capacity.test.mjs",
+        "kind": "file",
+        "bytes": 7867,
+        "mode": 420,
+        "sha256": "210478eb1847cbe480f7aaceeb48726bc5f381c0d3523f613651b01ca682bbd0"
+      },
+      {
+        "path": "tests/authorization-generation.test.mjs",
+        "kind": "file",
+        "bytes": 2638,
+        "mode": 420,
+        "sha256": "b4b8e30ab87950da5a891dc3f48da69f5bde424483c28ba83f662ac07695a433"
+      },
+      {
+        "path": "tests/broker-sync-renderer.test.mjs",
+        "kind": "file",
+        "bytes": 7608,
+        "mode": 420,
+        "sha256": "a18062433d159fddc506862489d60ddd018996e8d46c45b3775bd8c9ef498d56"
+      },
+      {
+        "path": "tests/broker-tool-policy.test.mjs",
+        "kind": "file",
+        "bytes": 5729,
+        "mode": 420,
+        "sha256": "2b51de25450797c533c77d634f8a2a97bffd2aac53047c05e98fadf499677893"
+      },
+      {
+        "path": "tests/business-state-store.test.mjs",
+        "kind": "file",
+        "bytes": 16079,
+        "mode": 420,
+        "sha256": "6477c97e5a76e9bfe3b99cc2612336092eb98c11606ae0d5900a566baad9fc97"
+      },
+      {
+        "path": "tests/chat-readiness.test.mjs",
+        "kind": "file",
+        "bytes": 1867,
+        "mode": 420,
+        "sha256": "ca230cf0b4a287b18357567bbdfad4eb7015415a5206f75ec7f996fbc34c9a56"
+      },
+      {
+        "path": "tests/codex-app-catalog.test.mjs",
+        "kind": "file",
+        "bytes": 6357,
+        "mode": 420,
+        "sha256": "ac304765bb7b3879f6a87f1c1f60b6b83cf661f492bd8a200d7569c6b7e70d6c"
+      },
+      {
+        "path": "tests/codex-catalog-budget.test.mjs",
+        "kind": "file",
+        "bytes": 1851,
+        "mode": 420,
+        "sha256": "3a383ef9dc97dcc52d3887fda7ea64098701e66c645af9390abb8d008300c0ec"
+      },
+      {
+        "path": "tests/codex-model-policy.test.mjs",
+        "kind": "file",
+        "bytes": 4142,
+        "mode": 420,
+        "sha256": "ceac375fe1112b7e478cd7fb54b1f9627cde6d0e64a2982b93f1121ae51a2149"
+      },
+      {
+        "path": "tests/codex-network.test.mjs",
+        "kind": "file",
+        "bytes": 6072,
+        "mode": 420,
+        "sha256": "7d610a1310ccad99fbff6ed1367761aad4920c161cce5f8877ea75f4a204c767"
+      },
+      {
+        "path": "tests/codex-rpc-lifecycle.test.mjs",
+        "kind": "file",
+        "bytes": 3875,
+        "mode": 420,
+        "sha256": "6bc1698aa75a4fefb8fff74c8a97da7372b5ca97d872b5b7ee2b406d80a7772c"
+      },
+      {
+        "path": "tests/codex-turn-history.test.mjs",
+        "kind": "file",
+        "bytes": 8524,
+        "mode": 420,
+        "sha256": "c142b2565549c18b8fbe1f359d3db391842128c21be2b2f14326992b73007b4e"
+      },
+      {
+        "path": "tests/codex-workspace.test.mjs",
+        "kind": "file",
+        "bytes": 273163,
+        "mode": 420,
+        "sha256": "85222dbefcd1196b0f26a5e11460db2587469ee88980f1a8ef4dcb861a3c4334"
+      },
+      {
+        "path": "tests/context-policy.test.mjs",
+        "kind": "file",
+        "bytes": 2892,
+        "mode": 420,
+        "sha256": "1858fcf73e9407841bddc41e424a4b6055c679919d66ce0132a079fb39dccfc4"
+      },
+      {
+        "path": "tests/cost-concentration.test.mjs",
+        "kind": "file",
+        "bytes": 5063,
+        "mode": 420,
+        "sha256": "0454c684e4a7f6f917eb868e039fe272cb8f59f2c774d4415a7d624058158562"
+      },
+      {
+        "path": "tests/daily-sequence.test.mjs",
+        "kind": "file",
+        "bytes": 7509,
+        "mode": 420,
+        "sha256": "492a8c73f06ba64e64dc6b96a9b07ffab6897eacc24707954286ce266f366d8d"
+      },
+      {
+        "path": "tests/encrypted-store.test.mjs",
+        "kind": "file",
+        "bytes": 14347,
+        "mode": 420,
+        "sha256": "3f5325525d51ce0a468ddb74ab0e7e47304fb591d5d1aa16c75a0d68be674ca2"
+      },
+      {
+        "path": "tests/evidence-registry.test.mjs",
+        "kind": "file",
+        "bytes": 1207,
+        "mode": 420,
+        "sha256": "ee73ba3c5bd35eb7ebcbc2d157ccc3705f4bbe5a40d9e2dbe2c7c8baa146b955"
+      },
+      {
+        "path": "tests/fixtures/numeric-semantic-eval.mjs",
+        "kind": "file",
+        "bytes": 5900,
+        "mode": 420,
+        "sha256": "7cc9678dbab93bff5be8546a871418cab2d47cf3456c3dffbaf4b03b1e4b932e"
+      },
+      {
+        "path": "tests/free-research.test.mjs",
+        "kind": "file",
+        "bytes": 3260,
+        "mode": 420,
+        "sha256": "bd91f5098566f63ccb8de14ed56a3537feb16370b063df0e6fa83aecdc5724b2"
+      },
+      {
+        "path": "tests/freshness.test.mjs",
+        "kind": "file",
+        "bytes": 6999,
+        "mode": 420,
+        "sha256": "4f275702add7d78f0f755e67e1ea905553fac70efe6f5a42230c2dddd71a8d59"
+      },
+      {
+        "path": "tests/health-ui-smoke.cjs",
+        "kind": "file",
+        "bytes": 34067,
+        "mode": 420,
+        "sha256": "6c4e30de3b03500b8e52bd35b55d8e8a33034fab5b0ddcba4c9b278edaa41286"
+      },
+      {
+        "path": "tests/health-ui.test.mjs",
+        "kind": "file",
+        "bytes": 13719,
+        "mode": 420,
+        "sha256": "392ab50862b79dc0d44296c5855a7dff55d7bb1891de693be360c13d37fe6b32"
+      },
+      {
+        "path": "tests/ibkr-packaged-smoke.cjs",
+        "kind": "file",
+        "bytes": 964,
+        "mode": 420,
+        "sha256": "f9391deb25af9a78feb60019583b54892efaaae8aa80d3879ccbcfc66d51be21"
+      },
+      {
+        "path": "tests/ibkr-tws.test.mjs",
+        "kind": "file",
+        "bytes": 11034,
+        "mode": 420,
+        "sha256": "690d60d761f6fe3720ecdf03a18897f0754752ef7a80ca17676b87abb60d6857"
+      },
+      {
+        "path": "tests/ibkr-ui-smoke.cjs",
+        "kind": "file",
+        "bytes": 16189,
+        "mode": 420,
+        "sha256": "b0569e0cab6297cf594d0f40688b361e9cae4499929e2f25790fc8dcf2b5252d"
+      },
+      {
+        "path": "tests/ibkr.test.mjs",
+        "kind": "file",
+        "bytes": 15668,
+        "mode": 420,
+        "sha256": "79c633320b788dc9477833a00400a7940818e706f44668207d04d65a21b3345e"
+      },
+      {
+        "path": "tests/ledger-archive-host.test.mjs",
+        "kind": "file",
+        "bytes": 15479,
+        "mode": 420,
+        "sha256": "c7029a7ac285147e6e96078b2ebed19e7dc413861d577f7343ca86809477237d"
+      },
+      {
+        "path": "tests/legacy-store-migration.test.mjs",
+        "kind": "file",
+        "bytes": 9295,
+        "mode": 420,
+        "sha256": "3afb930ede233d82b50431ae7f4b2ce994d339937c7939ce7b015e4c90ee5ced"
+      },
+      {
+        "path": "tests/longbridge-oauth-compat.test.mjs",
+        "kind": "file",
+        "bytes": 19621,
+        "mode": 420,
+        "sha256": "6288fe8a0ab9963b43c8ef9a407a225bffb4632f0b5b2e2cc71f5da2656a5fd7"
+      },
+      {
+        "path": "tests/longbridge-sync.test.mjs",
+        "kind": "file",
+        "bytes": 7383,
+        "mode": 420,
+        "sha256": "6a0fcf9013169b8776547959e18a2fbc64f607442eeca50d3436b3fd6e88d5a7"
+      },
+      {
+        "path": "tests/loopback-callback.test.mjs",
+        "kind": "file",
+        "bytes": 2953,
+        "mode": 420,
+        "sha256": "2e4f291ec633a48c6c2a7d9e03d052f2b9432682c9e4cbeea680db3fb545becf"
+      },
+      {
+        "path": "tests/main-reliability.test.mjs",
+        "kind": "file",
+        "bytes": 14579,
+        "mode": 420,
+        "sha256": "0b926fb53c153915c422e2d3acb9d4cecdf1f5423b852af36fafa4de802e7f89"
+      },
+      {
+        "path": "tests/markdown.test.mjs",
+        "kind": "file",
+        "bytes": 6349,
+        "mode": 420,
+        "sha256": "12c3f42761d100155577955612310713951d00980c8c575883d7f39ea3f10820"
+      },
+      {
+        "path": "tests/market-evidence.test.mjs",
+        "kind": "file",
+        "bytes": 2777,
+        "mode": 420,
+        "sha256": "271fa6142026c820bea2175c6efe1e48738dcabe11138dd0b1b33970b3a16786"
+      },
+      {
+        "path": "tests/market-history-store.test.mjs",
+        "kind": "file",
+        "bytes": 5983,
+        "mode": 420,
+        "sha256": "cdd84127fcb2db179e232af191167068f6e117d15f960a9131b0dcdc6f2d876a"
+      },
+      {
+        "path": "tests/market-overview.test.mjs",
+        "kind": "file",
+        "bytes": 16290,
+        "mode": 420,
+        "sha256": "81aced2ff3fb4d7aa2b5785e2742c19804c70b0fdf8513daa1cba6170a27c410"
+      },
+      {
+        "path": "tests/market-series-store.test.mjs",
+        "kind": "file",
+        "bytes": 4604,
+        "mode": 420,
+        "sha256": "30f5e43b67abf5b711bdd1d428cdc4f6b8396a32008a3ae28f4d5894dfcacc7e"
+      },
+      {
+        "path": "tests/mcp-network-smoke.cjs",
+        "kind": "file",
+        "bytes": 8133,
+        "mode": 420,
+        "sha256": "97e00a9026090ce94b9fd41d2c9dd45558fc7a23b352f66cd944bf3b0bf44b9a"
+      },
+      {
+        "path": "tests/mcp-security.test.mjs",
+        "kind": "file",
+        "bytes": 20481,
+        "mode": 420,
+        "sha256": "1131c98afb79204d44c16ace46b4ac10971a235e8366c3bfabe2016b06525a85"
+      },
+      {
+        "path": "tests/normalize.test.mjs",
+        "kind": "file",
+        "bytes": 15530,
+        "mode": 420,
+        "sha256": "3d123e54fc775c5575d7f7a2d4429d48c03273fe5bff03de9c616f97e896c9b2"
+      },
+      {
+        "path": "tests/numeric-claim-audit.test.mjs",
+        "kind": "file",
+        "bytes": 18173,
+        "mode": 420,
+        "sha256": "ff74f694150e7885a8bedac47900e9de509f1c6971900bdd04f38e1202661f6b"
+      },
+      {
+        "path": "tests/numeric-evidence-adapter.test.mjs",
+        "kind": "file",
+        "bytes": 5472,
+        "mode": 420,
+        "sha256": "0b9a00c266fd75ee784a0b6df42f0cc4c45e2e5d1d0de9971a93295600b78554"
+      },
+      {
+        "path": "tests/numeric-evidence.test.mjs",
+        "kind": "file",
+        "bytes": 10092,
+        "mode": 420,
+        "sha256": "2cc23e78c6e3324290a6d18eaa65e1ec84dd0f5dba9d3faf2e142b5f68293c30"
+      },
+      {
+        "path": "tests/numeric-semantic-eval.test.mjs",
+        "kind": "file",
+        "bytes": 19810,
+        "mode": 420,
+        "sha256": "7f6b5dfaa927ad32782d498361b0a5079f56f732e50b56792d532aed91fe214f"
+      },
+      {
+        "path": "tests/oauth-issuer-security.test.mjs",
+        "kind": "file",
+        "bytes": 6042,
+        "mode": 420,
+        "sha256": "73a40b045a81c5b3e41731130b6394773513de1c17195cb2581b006c00c1e15f"
+      },
+      {
+        "path": "tests/overview-context.test.mjs",
+        "kind": "file",
+        "bytes": 6206,
+        "mode": 420,
+        "sha256": "f13fca2aaa2a06ec33ca87e2e425bad9f7a8145180db9bab43e106c9f7ce3e7f"
+      },
+      {
+        "path": "tests/overview-ui-smoke.cjs",
+        "kind": "file",
+        "bytes": 28400,
+        "mode": 420,
+        "sha256": "33ada240a68709220d65b10328bca312bc35c8e82421cc3c12d9441cc250c63a"
+      },
+      {
+        "path": "tests/portfolio-ledger-safety-static.test.mjs",
+        "kind": "file",
+        "bytes": 23594,
+        "mode": 420,
+        "sha256": "ff1b6ab94c8905e77304ae52ae1199a9644dff3f42d8e534a6f34adb5c5cffdd"
+      },
+      {
+        "path": "tests/portfolio-service.test.mjs",
+        "kind": "file",
+        "bytes": 47283,
+        "mode": 420,
+        "sha256": "7362127671fa116168961f5b05bf0658dc4bcabafa43a9205e0829c4d9ff2cba"
+      },
+      {
+        "path": "tests/portfolio-snapshot-store.test.mjs",
+        "kind": "file",
+        "bytes": 24260,
+        "mode": 420,
+        "sha256": "09eb23313464cbff27fd872419061dd79e78113645b285cb0fc82f9a8fdaa14a"
+      },
+      {
+        "path": "tests/portfolio-valuation-gate.test.mjs",
+        "kind": "file",
+        "bytes": 14677,
+        "mode": 420,
+        "sha256": "a20de5e5a2de1f6c7f2512816ac36babf735815f7fc3638a08a0d7e4a544026e"
+      },
+      {
+        "path": "tests/production-dependency-audit.test.mjs",
+        "kind": "file",
+        "bytes": 4904,
+        "mode": 420,
+        "sha256": "950df41220064815c5928a44e14ade96acdf5092f19a58d35bcf4708a3c7e807"
+      },
+      {
+        "path": "tests/proxy-aware-fetch.test.mjs",
+        "kind": "file",
+        "bytes": 2804,
+        "mode": 420,
+        "sha256": "8bb5b14e8113a2a1ba19e046e89a09a2bb40fe02b6849ac9de71053344fb8ecd"
+      },
+      {
+        "path": "tests/queued-chat-renderer.test.mjs",
+        "kind": "file",
+        "bytes": 14500,
+        "mode": 420,
+        "sha256": "93b19ed5c052f45fb44b48d3f920ba51a4d1503599fed481f06da882017fec8b"
+      },
+      {
+        "path": "tests/radar-ui-smoke.cjs",
+        "kind": "file",
+        "bytes": 9997,
+        "mode": 420,
+        "sha256": "b02383103f0147df9152f3a1f885c3cd3809aaf3fc4ff90f4c76d7dfe8c172de"
+      },
+      {
+        "path": "tests/radar-view.test.mjs",
+        "kind": "file",
+        "bytes": 2384,
+        "mode": 420,
+        "sha256": "4ba8079ce466c31c6f7246e122ab7608f4e39e21df522111c38a43f82e1e3d77"
+      },
+      {
+        "path": "tests/read-only-guard-diagnostics.test.mjs",
+        "kind": "file",
+        "bytes": 9617,
+        "mode": 420,
+        "sha256": "8a225de66e8a3b20a1f6e8251489ae4336f2bef4462b5f4296324fde64f4d8c7"
+      },
+      {
+        "path": "tests/read-only-guard-recovery.test.mjs",
+        "kind": "file",
+        "bytes": 15449,
+        "mode": 420,
+        "sha256": "93fd79795db3c39ba3927cb2a04d54e332ef6d32fcfca168ae1ef4d40a0836e7"
+      },
+      {
+        "path": "tests/reference-fx.test.mjs",
+        "kind": "file",
+        "bytes": 3834,
+        "mode": 420,
+        "sha256": "8dbcb6db790a205e4530ab61c04b1e71a1feaf158c417003ae1ad8b760f11ff7"
+      },
+      {
+        "path": "tests/release-gate.test.mjs",
+        "kind": "file",
+        "bytes": 9696,
+        "mode": 420,
+        "sha256": "ec3585f7544960fb67714ebb3304e9832b341d1e900d729172e4f923f6535d43"
+      },
+      {
+        "path": "tests/release-packaged-smoke.cjs",
+        "kind": "file",
+        "bytes": 2913,
+        "mode": 420,
+        "sha256": "3be0bc9d41510397740bea06513333960ce8da822d7bb38c30a39c6300ac2d4b"
+      },
+      {
+        "path": "tests/renderer-stability.test.mjs",
+        "kind": "file",
+        "bytes": 14094,
+        "mode": 420,
+        "sha256": "6831f7daca7333f29bd096e13365a76f43b10d1edf48f505d60b5b9ea0243674"
+      },
+      {
+        "path": "tests/renderer-static.test.mjs",
+        "kind": "file",
+        "bytes": 28974,
+        "mode": 420,
+        "sha256": "94f2d81be1fcc82e7010f9d2ada7f4e1709b824716bd4fb3a2516f418ddb96a5"
+      },
+      {
+        "path": "tests/research-agent-context.test.mjs",
+        "kind": "file",
+        "bytes": 24140,
+        "mode": 420,
+        "sha256": "4a5ce2a0f7191cb408b49321a33b138cf6eccea9cd94e74503b672b709eca1f1"
+      },
+      {
+        "path": "tests/research-availability-renderer.test.mjs",
+        "kind": "file",
+        "bytes": 13475,
+        "mode": 420,
+        "sha256": "1ef7ce6ca5cad71612efa8560d769d7af30e731ac47f6686e2cd9936c141ba3c"
+      },
+      {
+        "path": "tests/research-host.test.mjs",
+        "kind": "file",
+        "bytes": 13180,
+        "mode": 420,
+        "sha256": "0337cb9c6f7313dff0ede47ae33f8d3b0c8430de420cd8c5969ba39211a326a1"
+      },
+      {
+        "path": "tests/research-links.test.mjs",
+        "kind": "file",
+        "bytes": 5575,
+        "mode": 420,
+        "sha256": "a1b64432045eae21a31dfb9246897c74fcf4b558cee91282e5fc91c48ece510f"
+      },
+      {
+        "path": "tests/research-mainline-renderer.test.mjs",
+        "kind": "file",
+        "bytes": 21697,
+        "mode": 420,
+        "sha256": "760a8eab3d0e93bee34afa689aa6447e4a235270f8ca9913fff1cc39e7869e21"
+      },
+      {
+        "path": "tests/research-thesis-store.test.mjs",
+        "kind": "file",
+        "bytes": 29449,
+        "mode": 420,
+        "sha256": "2be5ad93f09ade756f2cb352d4921c08b958941e500b04e9830c2ae25ed96b87"
+      },
+      {
+        "path": "tests/research-ui-smoke.cjs",
+        "kind": "file",
+        "bytes": 31021,
+        "mode": 420,
+        "sha256": "59decb17c5fc953c30092c8fabb01aaf1ad687c6218181b41be6e64d5c26e882"
+      },
+      {
+        "path": "tests/restricted-research-session.test.mjs",
+        "kind": "file",
+        "bytes": 29290,
+        "mode": 420,
+        "sha256": "f454dbc8d63b6276aa36bdb3a7ccb2dc9ca044072638fb6f797cf8adb5d80825"
+      },
+      {
+        "path": "tests/restricted-tool-policy.test.mjs",
+        "kind": "file",
+        "bytes": 6128,
+        "mode": 420,
+        "sha256": "e9fdd754b41f29d1c4b24f0c7b6bef7dfd59904ca20173b6384f373c00d9a106"
+      },
+      {
+        "path": "tests/review-agenda.test.mjs",
+        "kind": "file",
+        "bytes": 10978,
+        "mode": 420,
+        "sha256": "0e0b8bfded02bd330fed3e709b3997c50cba1979dcdf12e0bec4ea1776128212"
+      },
+      {
+        "path": "tests/review-analysis.test.mjs",
+        "kind": "file",
+        "bytes": 8823,
+        "mode": 420,
+        "sha256": "133278c72ab5bf2e4a024dd8a58620c2faab25c9bb8f8e23f5b7cccc207214c4"
+      },
+      {
+        "path": "tests/review-calendar.test.mjs",
+        "kind": "file",
+        "bytes": 1340,
+        "mode": 420,
+        "sha256": "b0c29aa72a21f1ceba2bd9210527f416e67da0107f00ec1039530275593a1efc"
+      },
+      {
+        "path": "tests/review-cycle-analysis.test.mjs",
+        "kind": "file",
+        "bytes": 53705,
+        "mode": 420,
+        "sha256": "26e1dae1c0db6052f69ec226e15513977d26e7b41b0514e01d47a067350ec0e7"
+      },
+      {
+        "path": "tests/review-cycle-outcome-metrics.test.mjs",
+        "kind": "file",
+        "bytes": 26789,
+        "mode": 420,
+        "sha256": "b5bea7dffb7b211b143f3fddc4ab3843cd082a9214fafd8582355697f7dc7c50"
+      },
+      {
+        "path": "tests/review-cycle-store-migration.test.mjs",
+        "kind": "file",
+        "bytes": 19120,
+        "mode": 420,
+        "sha256": "42ba264d7ecd27aca0109f98ffcdb72fd71b22da0ccd1fd1eb749d3f6a2b5cb7"
+      },
+      {
+        "path": "tests/review-cycle-store.test.mjs",
+        "kind": "file",
+        "bytes": 71032,
+        "mode": 420,
+        "sha256": "d8123f5741cce900986f009b4c956c0a614354122bf77a639602347688bad993"
+      },
+      {
+        "path": "tests/review-evidence-delivery.test.mjs",
+        "kind": "file",
+        "bytes": 13935,
+        "mode": 420,
+        "sha256": "57e2fca449ddbf7a3c89d3ed3308f09485d4c646bbbc84ab977101c4e49a1c28"
+      },
+      {
+        "path": "tests/review-learning-source.test.mjs",
+        "kind": "file",
+        "bytes": 5573,
+        "mode": 420,
+        "sha256": "e0c4eb4d929a90a4272b09a40d60dda97e580a01e2940e97c6f4196223755ffe"
+      },
+      {
+        "path": "tests/review-reconciliation-host.test.mjs",
+        "kind": "file",
+        "bytes": 9060,
+        "mode": 420,
+        "sha256": "b70d503b1116c3a426ca10cf54cd81b97df493641360d95b4469cb321a723721"
+      },
+      {
+        "path": "tests/review-reconciliation.test.mjs",
+        "kind": "file",
+        "bytes": 28474,
+        "mode": 420,
+        "sha256": "41539d6dcd71c7862bfd151ab8def2c454fa80133ed28fc816ae7db4168c1de5"
+      },
+      {
+        "path": "tests/review-set-metrics.test.mjs",
+        "kind": "file",
+        "bytes": 6686,
+        "mode": 420,
+        "sha256": "a3acd6df810341d9d1a3f41426dfe8ce29c1a595d39cf0e95cb5f38942aa7c23"
+      },
+      {
+        "path": "tests/review-stability-ui-smoke.cjs",
+        "kind": "file",
+        "bytes": 24350,
+        "mode": 420,
+        "sha256": "c570d4d208114b54c055544bbc73312ee34365cba869ab55bf9a64e1a4a220ef"
+      },
+      {
+        "path": "tests/review-store.test.mjs",
+        "kind": "file",
+        "bytes": 48262,
+        "mode": 420,
+        "sha256": "83255fdde9007101afee0ff5c60b5084dc782663d4607202d752ad8cd72aed2b"
+      },
+      {
+        "path": "tests/review-technical-prefetch-host.test.mjs",
+        "kind": "file",
+        "bytes": 8846,
+        "mode": 420,
+        "sha256": "cf178ece174ac31ae48c852eac969c33d198f90d9fa24b5e1907f93aeff031c0"
+      },
+      {
+        "path": "tests/review-technical-validation.test.mjs",
+        "kind": "file",
+        "bytes": 20073,
+        "mode": 420,
+        "sha256": "b2c8d049a230fabe17ac4962130f778f694e1ceeb56a237c45c396b90df90de8"
+      },
+      {
+        "path": "tests/review-thread-binding.test.mjs",
+        "kind": "file",
+        "bytes": 2485,
+        "mode": 420,
+        "sha256": "1a4513f0f059fcedf0384052a4e5bed06a74ad5bbcf730a2f8c1b0e1ba2dd07d"
+      },
+      {
+        "path": "tests/review-trade-price-path.test.mjs",
+        "kind": "file",
+        "bytes": 16963,
+        "mode": 420,
+        "sha256": "d36853acc2922beeea60ae53665b8ae03edaa5c5b6e132b6fd9bd6ecfdd9cc7f"
+      },
+      {
+        "path": "tests/review-ui-static.test.mjs",
+        "kind": "file",
+        "bytes": 64034,
+        "mode": 420,
+        "sha256": "b176079bd47ab9aa879737d050a9230c5481c620e807f318cb9494238a9b29fa"
+      },
+      {
+        "path": "tests/review-validation-candidates.test.mjs",
+        "kind": "file",
+        "bytes": 9470,
+        "mode": 420,
+        "sha256": "532b13eb31422d0434afbaa0806e74c7fa989c69c12323024c328caddff344b7"
+      },
+      {
+        "path": "tests/review-workflow.test.mjs",
+        "kind": "file",
+        "bytes": 14244,
+        "mode": 420,
+        "sha256": "5e4eebce3ffe5a7645f897908f0e965830a59392832deff528f791a599d726a0"
+      },
+      {
+        "path": "tests/security.test.mjs",
+        "kind": "file",
+        "bytes": 4146,
+        "mode": 420,
+        "sha256": "24378280bf97a097aae0e6e6f6a89e6ed8973cb1a554c51cd975b6a02af4e5ef"
+      },
+      {
+        "path": "tests/segmented-ledger-domain.test.mjs",
+        "kind": "file",
+        "bytes": 11553,
+        "mode": 420,
+        "sha256": "987b3d8173f05fc0dc4e613114e4fa8fb7d9eab331d5a1e903f4d8d8c4d1259b"
+      },
+      {
+        "path": "tests/segmented-ledger-store.test.mjs",
+        "kind": "file",
+        "bytes": 27787,
+        "mode": 420,
+        "sha256": "f3c616ce941d1bd2820be86662a045cb481f5fc52d286d6fb4412ee441fd0d72"
+      },
+      {
+        "path": "tests/snapshot-background-reliability.test.mjs",
+        "kind": "file",
+        "bytes": 12367,
+        "mode": 420,
+        "sha256": "4cac54bc87f42f33d17ff7055d41b179ce88bf0e82bfd40d135824a2efb96883"
+      },
+      {
+        "path": "tests/snapshot-coverage-reconcile.test.mjs",
+        "kind": "file",
+        "bytes": 5803,
+        "mode": 420,
+        "sha256": "a12237912345c34e68e69ceda846e1d4214aebb24bd9abf4a97d29075084c8a7"
+      },
+      {
+        "path": "tests/snapshot-coverage.test.mjs",
+        "kind": "file",
+        "bytes": 9478,
+        "mode": 420,
+        "sha256": "767e9cbd588191e3adddb47b84d2b112c15af02f4bb4330caf05d03ae5f56581"
+      },
+      {
+        "path": "tests/snapshot-multiday-host.test.mjs",
+        "kind": "file",
+        "bytes": 21094,
+        "mode": 420,
+        "sha256": "1605dd9857ba3617ad75c1eebc37fa8a6074e75006dd1ff4d9cfa4c006812730"
+      },
+      {
+        "path": "tests/system-health-host.test.mjs",
+        "kind": "file",
+        "bytes": 4987,
+        "mode": 420,
+        "sha256": "68694071b21e60b5954f1bb8c0609506157647f530af071a3383230977507c0e"
+      },
+      {
+        "path": "tests/system-health.test.mjs",
+        "kind": "file",
+        "bytes": 18957,
+        "mode": 420,
+        "sha256": "bd5403b558f68e45b6c18f96dd43b0a0f10ef43739ce245f4aefbdbcba3d1555"
+      },
+      {
+        "path": "tests/technical-linkage-store.test.mjs",
+        "kind": "file",
+        "bytes": 4299,
+        "mode": 420,
+        "sha256": "cbc6b79c1b09e80ffe9f36e84b40c9547972ae3005015d13192831f2dee85ded"
+      },
+      {
+        "path": "tests/technical-numeric-evidence.test.mjs",
+        "kind": "file",
+        "bytes": 6418,
+        "mode": 420,
+        "sha256": "a39f5da85e5f13629db2c404a2c17ca39d5e46f5cd32428883041a788ec426c1"
+      },
+      {
+        "path": "tests/technical-radar-main-static.test.mjs",
+        "kind": "file",
+        "bytes": 4470,
+        "mode": 420,
+        "sha256": "de56526eff3f7d4a5af9b9b4a040b25e91ce5063fcb6b1da1aa9e13d288e617c"
+      },
+      {
+        "path": "tests/technical-radar-service.test.mjs",
+        "kind": "file",
+        "bytes": 14066,
+        "mode": 420,
+        "sha256": "5fdf9c9e2867ae1d62ca4dbe901a55f67894e3457122e0dcadd0bb68bec52670"
+      },
+      {
+        "path": "tests/technical-radar-store.test.mjs",
+        "kind": "file",
+        "bytes": 4885,
+        "mode": 420,
+        "sha256": "c7f4402b225178cc0652c10ffbcdf3e381873e9e229714f27e0c5456007b3659"
+      },
+      {
+        "path": "tests/technical-v2.test.mjs",
+        "kind": "file",
+        "bytes": 6677,
+        "mode": 420,
+        "sha256": "6b91bd7f05970718cdf67948360f0f0089433735805233ac7ee4d8bc4d4d1bce"
+      },
+      {
+        "path": "tests/technical-watchlist-store.test.mjs",
+        "kind": "file",
+        "bytes": 2291,
+        "mode": 420,
+        "sha256": "d5381e22e51371bae0bfc5596216ba7fdd678f2244ee9471fc0c6ee6e1e9fcde"
+      },
+      {
+        "path": "tests/technical.test.mjs",
+        "kind": "file",
+        "bytes": 12719,
+        "mode": 420,
+        "sha256": "41dffba3850ccc8b2d90a378ca59e3f7b6e028ba026de1bc1f76615d92e735da"
+      },
+      {
+        "path": "tests/tier-a-technical-scan.test.mjs",
+        "kind": "file",
+        "bytes": 17429,
+        "mode": 420,
+        "sha256": "dfd8e0b8e3b3aa0aeb16271c41317bcf9751cf2e05195687162202eff7e69917"
+      },
+      {
+        "path": "tests/tier-b-technical-evidence.test.mjs",
+        "kind": "file",
+        "bytes": 15564,
+        "mode": 420,
+        "sha256": "274e151f8b8106c426e345c66e44951576e13ca2b31a55d38a78ec903fa85c57"
+      },
+      {
+        "path": "tests/trade-history-operations.test.mjs",
+        "kind": "file",
+        "bytes": 9502,
+        "mode": 420,
+        "sha256": "9ec1ca138312601df3b41e4d2d237d737529b797e32c5b9ab3d098aab791f8fe"
+      },
+      {
+        "path": "tests/trade-history-service.test.mjs",
+        "kind": "file",
+        "bytes": 60876,
+        "mode": 420,
+        "sha256": "a5193193afcf30f3e37919cc1a4b9cbf9b97f05c6fa0eeee630b0bf7c14b1e28"
+      },
+      {
+        "path": "tests/tradingview-agent-link.test.mjs",
+        "kind": "file",
+        "bytes": 6852,
+        "mode": 420,
+        "sha256": "c2db80210726a8052fe7b6049a75467ca8c75029d7a47c96b2392c8ebce2e0d0"
+      },
+      {
+        "path": "tests/tradingview-mcp-policy.test.mjs",
+        "kind": "file",
+        "bytes": 5213,
+        "mode": 420,
+        "sha256": "9d39842d56a1f2c6ea63c02ce20adb5d42e0196b8fde003cdd108676b8e5fbbd"
+      },
+      {
+        "path": "tests/trusted-backup-bundle.test.mjs",
+        "kind": "file",
+        "bytes": 46430,
+        "mode": 420,
+        "sha256": "7bddcd64488d492adeaa6ab1825a885140ff7735b3ad664b9d53b1c7cf678d19"
+      },
+      {
+        "path": "tests/trusted-backup-export-host.test.mjs",
+        "kind": "file",
+        "bytes": 14634,
+        "mode": 420,
+        "sha256": "66eda13dc8913431f8e6e5531beb870c55fc585fd5018e52db09463f5f22a114"
+      },
+      {
+        "path": "tests/trusted-backup-host.test.mjs",
+        "kind": "file",
+        "bytes": 19958,
+        "mode": 420,
+        "sha256": "9bd59a81f0ce7cf7a75fd2c9d5d1e917ddd7315b75b73ac7b6a0ed23d6de8342"
+      },
+      {
+        "path": "tests/tws-application.test.mjs",
+        "kind": "file",
+        "bytes": 5957,
+        "mode": 420,
+        "sha256": "54e4108c09432f1e64ba32377d1527c673f38fa9efc649844850b188493a33c5"
+      },
+      {
+        "path": "tests/view-events.test.mjs",
+        "kind": "file",
+        "bytes": 4125,
+        "mode": 420,
+        "sha256": "f0cb31ac91db10fc290a976c0a8febb737d4ba79c9e4209f8f938fdd21a7ce8e"
+      },
+      {
+        "path": "tests/workspace-review-skills.test.mjs",
+        "kind": "file",
+        "bytes": 4173,
+        "mode": 420,
+        "sha256": "52b77957c099bec036385d0dac68b0a99e6e081eb4b2e8c04d9a7f08688427e3"
+      }
+    ],
+    "inputHash": "b43eaa99ce8d8d1a7baef43f03ea37a0e0efb2fae5da344808165b3628514971",
+    "scope": "desktop runtime, assets, scripts, tests, package metadata; bundled review skills recorded separately",
+    "git": {
+      "available": true,
+      "commit": "a0160a1dd4165fc67722f415e41133ac13503b53",
+      "dirty": true,
+      "statusHash": "2479c74d85512d1dad429c7d3dbb1b2309166d9ecbfbfa2fbd7b34ec9afa6db0",
+      "reproducibility": "commit_plus_recorded_worktree_files_required"
+    }
+  },
+  "dependencyLock": {
+    "path": "package-lock.json",
+    "sha256": "0942f320c8ee0ae539dcd24ba4580b0bc4d5deaa06fb3be022b03a30ac621dfa"
+  },
+  "bundledSkills": {
+    "algorithm": "sha256",
+    "treeHash": "28e95c67643fc8b5516406346e2c6c1eb44a53cac6bc0fda1db95211f531c526",
+    "files": [
+      {
+        "path": "review-decision-cycles/agents/openai.yaml",
+        "kind": "file",
+        "bytes": 331,
+        "mode": 420,
+        "sha256": "64380e24d4fa387d79687e1277cbe7836984811d19a6b00cda8391d06de6cbfa"
+      },
+      {
+        "path": "review-decision-cycles/references/cycle-modes.md",
+        "kind": "file",
+        "bytes": 3840,
+        "mode": 420,
+        "sha256": "b5c2787c2eb59d7c89085506a1ecc6e664d9f662ae193c4ec90f57a3bc497a5b"
+      },
+      {
+        "path": "review-decision-cycles/references/evidence-protocol.md",
+        "kind": "file",
+        "bytes": 5164,
+        "mode": 420,
+        "sha256": "ed89ed5a65c59b8f10ca47305360f4ed32fad115eb4563d37ab94dd078425702"
+      },
+      {
+        "path": "review-decision-cycles/SKILL.md",
+        "kind": "file",
+        "bytes": 10367,
+        "mode": 420,
+        "sha256": "32b52e47e201be24a3ab38347b3a8efd2364576157f81a04e781fe25a7dc251e"
+      },
+      {
+        "path": "review-earnings-decisions/agents/openai.yaml",
+        "kind": "file",
+        "bytes": 307,
+        "mode": 420,
+        "sha256": "01399ba45ff16e73fd48dd8efa045ee26a1180cf475aefd75443254862edf0b6"
+      },
+      {
+        "path": "review-earnings-decisions/references/evidence-and-output.md",
+        "kind": "file",
+        "bytes": 4034,
+        "mode": 420,
+        "sha256": "d1d821e9bbec39305299650a6e560ab372744dc145d3e9eaed4fa98689bd9471"
+      },
+      {
+        "path": "review-earnings-decisions/references/metrics-and-validation.md",
+        "kind": "file",
+        "bytes": 5215,
+        "mode": 420,
+        "sha256": "41478e602d034899246a6656eaec853a4858c269cf8d78b7b8aad574ee2b8f35"
+      },
+      {
+        "path": "review-earnings-decisions/SKILL.md",
+        "kind": "file",
+        "bytes": 7234,
+        "mode": 420,
+        "sha256": "de7009e39708d9611f4bd1080dfb7be744b9a9a6eb68826ca960c7f3721e2e94"
+      }
+    ],
+    "policy": "Only bundled project review skills are hashed; global/user skills and credentials are neither read nor included."
+  },
+  "runtimeVersions": {
+    "node": "v24.2.0",
+    "platform": "darwin",
+    "architecture": "arm64",
+    "electron": "43.1.1"
+  },
+  "codex": {
+    "observedVersion": "codex-cli 0.178.0-alpha.5",
+    "probe": "version_only",
+    "executableSha256": "3b5d27fa797887349bf144e55dfcd1529edb0aee72f073d0f0ec1afacc7a8b56",
+    "compatibility": "App Server fixture/contract tests passed; no version-range claim and no live model/MCP invocation.",
+    "liveIntegration": "not_run"
+  },
+  "packaged": {
+    "appVersion": "0.24.18",
+    "importedModuleCount": 85,
+    "dependencies": {
+      "@modelcontextprotocol/sdk": "1.32.2",
+      "@stoqey/ib": "1.6.10"
+    },
+    "installedDependencies": {
+      "@modelcontextprotocol/sdk": "1.32.2",
+      "@stoqey/ib": "1.6.10"
+    }
+  },
+  "verification": [
+    {
+      "name": "dependency-tree",
+      "status": "passed",
+      "durationMs": 274,
+      "isolation": "local_build_or_tests",
+      "treeSha256": "3006c90b620999da85fd4714a4a7a5971f1d7563f788f8e8b304b21020da2125"
+    },
+    {
+      "name": "dependency-security",
+      "status": "passed",
+      "durationMs": 883,
+      "isolation": "local_build_or_tests",
+      "audit": {
+        "schemaVersion": 1,
+        "status": "passed",
+        "scope": "production",
+        "command": [
+          "npm",
+          "audit",
+          "--omit=dev",
+          "--ignore-scripts",
+          "--json"
+        ],
+        "auditedAt": "2026-12-17T18:02:05.422Z",
+        "lockSha256": "0942f320c8ee0ae539dcd24ba4580b0bc4d5deaa06fb3be022b03a30ac621dfa",
+        "reportSha256": "362aff47e4870924cbad26f6f5f07146e2bab2f14247bbeb557e1422fb24df15",
+        "npmAuditReportVersion": 2,
+        "vulnerabilities": {
+          "info": 0,
+          "low": 0,
+          "moderate": 0,
+          "high": 0,
+          "critical": 0,
+          "total": 0
+        },
+        "dependencies": {
+          "prod": 101,
+          "dev": 255,
+          "optional": 23,
+          "peer": 14,
+          "peerOptional": 0,
+          "total": 356
+        },
+        "affectedPackages": []
+      }
+    },
+    {
+      "name": "unit-tests",
+      "status": "passed",
+      "durationMs": 30456,
+      "isolation": "local_build_or_tests"
+    },
+    {
+      "name": "source-ibkr-ui",
+      "status": "passed",
+      "durationMs": 8617,
+      "isolation": "synthetic_profile_no_broker_or_model_requests"
+    },
+    {
+      "name": "source-radar-ui",
+      "status": "passed",
+      "durationMs": 2569,
+      "isolation": "synthetic_profile_no_broker_or_model_requests"
+    },
+    {
+      "name": "source-review-ui",
+      "status": "passed",
+      "durationMs": 5639,
+      "isolation": "synthetic_profile_no_broker_or_model_requests"
+    },
+    {
+      "name": "source-health-ui",
+      "status": "passed",
+      "durationMs": 5013,
+      "isolation": "synthetic_profile_no_broker_or_model_requests"
+    },
+    {
+      "name": "source-research-ui",
+      "status": "passed",
+      "durationMs": 2538,
+      "isolation": "synthetic_profile_no_broker_or_model_requests"
+    },
+    {
+      "name": "source-overview-ui",
+      "status": "passed",
+      "durationMs": 18407,
+      "isolation": "synthetic_profile_no_broker_or_model_requests"
+    },
+    {
+      "name": "package",
+      "status": "passed",
+      "durationMs": 17271,
+      "isolation": "local_build_or_tests"
+    },
+    {
+      "name": "packaged-dependencies-and-content",
+      "status": "passed",
+      "durationMs": 390,
+      "isolation": "synthetic_profile_no_broker_or_model_requests"
+    },
+    {
+      "name": "packaged-source-and-skill-hash-match",
+      "status": "passed",
+      "durationMs": 0
+    },
+    {
+      "name": "packaged-ibkr-ui",
+      "status": "passed",
+      "durationMs": 8258,
+      "isolation": "synthetic_profile_no_broker_or_model_requests"
+    },
+    {
+      "name": "packaged-radar-ui",
+      "status": "passed",
+      "durationMs": 2536,
+      "isolation": "synthetic_profile_no_broker_or_model_requests"
+    },
+    {
+      "name": "packaged-review-ui",
+      "status": "passed",
+      "durationMs": 5648,
+      "isolation": "synthetic_profile_no_broker_or_model_requests"
+    },
+    {
+      "name": "packaged-health-ui",
+      "status": "passed",
+      "durationMs": 5089,
+      "isolation": "synthetic_profile_no_broker_or_model_requests"
+    },
+    {
+      "name": "packaged-research-ui",
+      "status": "passed",
+      "durationMs": 2629,
+      "isolation": "synthetic_profile_no_broker_or_model_requests"
+    },
+    {
+      "name": "packaged-overview-ui",
+      "status": "passed",
+      "durationMs": 18377,
+      "isolation": "synthetic_profile_no_broker_or_model_requests"
+    },
+    {
+      "name": "artifact-integrity",
+      "status": "passed",
+      "durationMs": 5238
+    },
+    {
+      "name": "source-unchanged-during-verification",
+      "status": "passed",
+      "durationMs": 68
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "release/mac-arm64/交易驾驶舱.app",
+      "type": "app_bundle",
+      "treeHash": "0442a0c572a4b3f6be42e124adafbe7eb96d87ebf56a5b37389e722a80315ac6",
+      "fileCount": 281
+    },
+    {
+      "path": "release/交易驾驶舱-0.24.18-arm64-mac.zip",
+      "type": "zip",
+      "bytes": 124205267,
+      "sha256": "f408ee7027add7e9822de7528cb207365967941517ade7c4b905bb9e056713e7"
+    },
+    {
+      "path": "release/交易驾驶舱-0.24.18-arm64.dmg",
+      "type": "dmg",
+      "bytes": 124961081,
+      "sha256": "298bb6cec9de8beb20046132106047e0b3bde591aba2a30f6eee3c65ad9c5e23"
+    }
+  ],
+  "distribution": {
+    "developerIdSigning": "not_performed",
+    "appleNotarization": "not_performed",
+    "status": "trusted_local_testing_only"
+  },
+  "manualAcceptance": [
+    {
+      "status": "pending",
+      "step": "核对本清单的源码、依赖锁、Skill 与产物 SHA-256；dirty 构建需同时保留源码工作区，Git commit 本身不足以复现。"
+    },
+    {
+      "status": "pending",
+      "step": "仅在用户确认后安装；确认版本、原 TV 登录/布局、原券商授权与历史会话未被迁移或清空。"
+    },
+    {
+      "status": "pending",
+      "step": "经用户许可分别验证长桥与 IBKR 只读连接、真实持仓、汇率来源、期权缺失状态；不下单。"
+    },
+    {
+      "status": "pending",
+      "step": "经用户许可完成一次真实 Codex 会话的流式返回、历史恢复和取消；本门禁没有消耗模型额度。"
+    },
+    {
+      "status": "pending",
+      "step": "检查 EOD/后台状态与复盘范围提示；模拟检查通过不等于已验证每晚真实行情和交易日覆盖。"
+    }
+  ]
+}

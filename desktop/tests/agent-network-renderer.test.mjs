@@ -19,7 +19,7 @@ function fixture({ save = async ({ mode }) => ({ mode, effectiveMode: "inherit",
   const elements = Object.fromEntries([
     "agentNetworkSettings", "agentNetworkForm", "agentNetworkMode", "agentNetworkSave", "agentNetworkSummary",
     "agentNetworkEffective", "agentNetworkRuntime", "agentNetworkFeedback", "agentAvailability",
-    "agentGuardActions", "agentGuardRecheck", "agentGuardNewSession", "agentGuardFeedback",
+    "agentGuardActions", "agentGuardRecheck", "agentGuardNewSession", "agentGuardFeedback", "agentDiagnosticDetail", "agentModeDetail",
   ].map(key => [key, { dataset: {}, hidden: true }]));
   elements.codexBadge = { classList: { toggle() {} } };
   const context = vm.createContext({
@@ -29,7 +29,7 @@ function fixture({ save = async ({ mode }) => ({ mode, effectiveMode: "inherit",
   });
   vm.runInContext([
     "agentNetworkModeLabel", "agentNetworkRuntimeView", "setAgentNetworkPreferences", "renderAgentNetworkPreferences",
-    "saveAgentNetworkPreferences", "setCodexStatus", "setAgentCapabilities", "recheckAgentReadOnlyGuard",
+    "saveAgentNetworkPreferences", "chatReadinessForStatus", "setCodexStatus", "setAgentCapabilities", "recheckAgentReadOnlyGuard",
   ].map(implementation).join("\n"), context);
   context.setAgentNetworkPreferences({ mode: "inherit", effectiveMode: "inherit", requiresRestart: false });
   return context;
@@ -56,12 +56,14 @@ test("guard reminders distinguish checking, specific repair actions and successf
   const context = fixture();
   context.setCodexStatus({ available: true, ready: true, readOnlyGuardReady: false,
     readOnlyGuardDiagnostic: { state: "checking", title: "正在检查只读隔离", message: "核验工具清单中", tools: [] } });
-  assert.match(context.elements.agentAvailability.textContent, /核验工具清单中/);
+  assert.equal(context.elements.agentAvailability.hidden, true);
+  assert.match(context.elements.agentDiagnosticDetail.textContent, /核验工具清单中/);
   assert.equal(context.elements.agentGuardRecheck.disabled, true);
   assert.equal(context.elements.agentGuardNewSession.hidden, true);
   context.setCodexStatus({ available: true, ready: true, readOnlyGuardReady: false,
     readOnlyGuardDiagnostic: { state: "blocked", action: "new_session", title: "旧对话配置需更新", message: "新建安全对话，原对话保留", tools: [{ server: "codex_apps", tool: "ibkr.place_order" }] } });
-  assert.match(context.elements.agentAvailability.textContent, /codex_apps\/ibkr.place_order/);
+  assert.doesNotMatch(context.elements.agentAvailability.textContent, /codex_apps|place_order/);
+  assert.match(context.elements.agentDiagnosticDetail.textContent, /codex_apps\/ibkr.place_order/);
   assert.equal(context.elements.agentGuardRecheck.disabled, false);
   assert.equal(context.elements.agentGuardNewSession.hidden, false);
   assert.equal(context.state.codexAvailable, false);
@@ -164,9 +166,10 @@ test("failed, unavailable and unknown network states are not misrepresented as p
     const context = fixture();
     context.setCodexStatus({ available: true, ready: false, network: { mode: "system", status, message: "本机不支持系统代理功能" } });
     assert.equal(context.state.codexAvailable, false);
-    assert.equal(context.elements.codexBadge.textContent, "CODEX NETWORK");
+    assert.equal(context.elements.codexBadge.textContent, "暂时无法发送");
     assert.equal(context.elements.agentAvailability.hidden, false);
-    assert.match(context.elements.agentAvailability.textContent, /本机不支持系统代理功能/);
+    assert.match(context.elements.agentAvailability.textContent, /当前对话暂时无法发送/);
+    assert.match(context.elements.agentDiagnosticDetail.textContent, /本机不支持系统代理功能/);
     assert.match(context.elements.agentNetworkRuntime.textContent, /本机不支持系统代理功能/);
   }
 });
@@ -174,12 +177,12 @@ test("failed, unavailable and unknown network states are not misrepresented as p
 test("network settings never remove a broker guard and never equate applied configuration with connectivity", () => {
   const context = fixture();
   context.setCodexStatus({ available: true, ready: true, readOnlyGuardReady: false, network: { mode: "system", status: "failed" } });
-  assert.equal(context.elements.codexBadge.textContent, "CODEX GUARD");
-  assert.match(context.elements.agentAvailability.textContent, /券商写工具只读隔离尚未通过/);
-  assert.match(context.elements.agentAvailability.textContent, /网络配置需检查/);
+  assert.equal(context.elements.codexBadge.textContent, "暂时无法发送");
+  assert.match(context.elements.agentAvailability.textContent, /当前对话暂时无法发送/);
+  assert.doesNotMatch(context.elements.agentAvailability.textContent, /网络配置|MCP|GUARD/);
   context.setCodexStatus({ available: true, ready: true, readOnlyGuardReady: false, network: { mode: "system", status: "ready" } });
   assert.equal(context.state.codexAvailable, false);
-  assert.match(context.elements.agentAvailability.textContent, /券商写工具只读隔离尚未通过/);
+  assert.match(context.elements.agentAvailability.textContent, /当前对话暂时无法发送/);
   assert.match(context.elements.agentNetworkRuntime.textContent, /实际连通性以请求结果为准/);
   context.setCodexStatus({ available: true, ready: true, readOnlyGuardReady: true, network: { mode: "system", status: "ready" } });
   assert.equal(context.state.codexAvailable, true);

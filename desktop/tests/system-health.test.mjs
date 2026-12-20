@@ -235,3 +235,31 @@ test("health is an immutable safe projection: account identifiers, paths, tokens
   assert.equal(JSON.stringify(result).includes(marker), false);
   assert.equal(value(view(result, "version", "version"), "应用版本"), "0.24.2");
 });
+
+test("optional account failures are scoped locally while a verified ordinary conversation stays available", () => {
+  const codex = { available: true, ready: true, readOnlyGuardReady: true, chatReadiness: { state: "ready", canQueue: false }, researchMode: { kind: "restricted", available: true } };
+  const snapshot = build({ storage: storageFixture(), codex, longbridge: { connected: false, orderWrite: false },
+    brokers: { ibkr: { config: { enabled: true }, state: "disconnected", orderWrite: false } } });
+  assert.equal(snapshot.overview.kind, "partial");
+  assert.equal(snapshot.overview.chatAvailable, true);
+  assert.equal(snapshot.status, "degraded");
+  assert.equal(view(snapshot, "data", "longbridge_connection").state, "unavailable");
+  assert.equal(view(snapshot, "data", "ibkr_connection").state, "unavailable");
+  assert.match(snapshot.overview.summary, /可以继续交流/);
+  assert.doesNotMatch(snapshot.overview.summary, /故障|系统不可用/);
+});
+
+test("pending setup, blocked current action and durable storage faults have different summaries", () => {
+  const preparing = build({ storage: storageFixture(), codex: { available: true, ready: false, chatReadiness: { state: "preparing", canQueue: true } } });
+  assert.equal(preparing.overview.kind, "preparing");
+  assert.equal(preparing.status, "running");
+  const blocked = build({ storage: storageFixture(), codex: { available: true, ready: true, readOnlyGuardReady: false,
+    chatReadiness: { state: "blocked", canQueue: false }, readOnlyGuardDiagnostic: { state: "failed", code: "inventory_timeout" } } });
+  assert.equal(blocked.overview.kind, "blocked");
+  assert.equal(blocked.overview.chatAvailable, false);
+  const storage = storageFixture(); storage.stores[1].state = "degraded";
+  const fault = build({ storage, codex: { available: true, ready: true, readOnlyGuardReady: true } });
+  assert.equal(fault.overview.kind, "fault");
+  assert.equal(view(fault, "storage", "business").state, "degraded");
+  assert.match(fault.overview.title, /保存需要处理/);
+});

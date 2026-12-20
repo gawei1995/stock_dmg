@@ -1,0 +1,164 @@
+{
+  "schemaVersion": 1,
+  "preparedOn": "2026-12-18",
+  "version": "0.24.18",
+  "inputFingerprint": "b43eaa99ce8d8d1a7baef43f03ea37a0e0efb2fae5da344808165b3628514971",
+  "originalVerificationRecord": {
+    "status": "verified_local_build",
+    "gateStepsPassed": 20,
+    "tests": 1516,
+    "passed": 1516,
+    "failed": 0,
+    "skipped": 0,
+    "cancelled": 0,
+    "sourceUI": [
+      "source-ibkr-ui",
+      "source-radar-ui",
+      "source-review-ui",
+      "source-health-ui",
+      "source-research-ui",
+      "source-overview-ui"
+    ],
+    "packagedUI": [
+      "packaged-ibkr-ui",
+      "packaged-radar-ui",
+      "packaged-review-ui",
+      "packaged-health-ui",
+      "packaged-research-ui",
+      "packaged-overview-ui"
+    ],
+    "runtimeModules": 85,
+    "applicationTreeHash": "0442a0c572a4b3f6be42e124adafbe7eb96d87ebf56a5b37389e722a80315ac6",
+    "productionVulnerabilities": 0
+  },
+  "binaryContents": {
+    "dmg": {
+      "version": "0.24.18",
+      "files": 281,
+      "treeHash": "0442a0c572a4b3f6be42e124adafbe7eb96d87ebf56a5b37389e722a80315ac6",
+      "matchesVerifiedBundle": true
+    },
+    "zip": {
+      "version": "0.24.18",
+      "files": 281,
+      "treeHash": "0442a0c572a4b3f6be42e124adafbe7eb96d87ebf56a5b37389e722a80315ac6",
+      "matchesVerifiedBundle": true
+    }
+  },
+  "limitations": [
+    "For user self-installation. The installed 0.24.17 bundle still matched its frozen manifest at handoff.",
+    "Only isolated automation ran in the release gate. Live Longbridge refresh was previously observed on 0.24.17. No new live account, model, OAuth or installation checks on 0.24.18.",
+    "Local Apple Silicon build. No public distribution, Developer ID signing or notarization."
+  ],
+  "originalManifest": {
+    "path": "verification.json",
+    "sha256": "81629b18bfa414dd347d1e4dabec763429a6cb915a7b8f117edd61b67ba4fd84",
+    "createdAt": "2026-12-17T18:04:24.172Z",
+    "byteIdenticalCopy": true
+  },
+  "attempts": [
+    {
+      "status": "failed_before_packaging",
+      "tests": 1516,
+      "passed": 1515,
+      "failed": 1,
+      "reason": "Timed out waiting for codex_final_pending_terminal on a synthetic turn. No artifact or successful manifest was issued.",
+      "logSha256": "26500cbe2dde86c8aa838ff5adf5a46b0b046bafa12b2faccc5a2497ffd01a6c"
+    },
+    {
+      "status": "verified_local_build",
+      "sourceChanged": false,
+      "assertionsChanged": false
+    }
+  ],
+  "originalLocalSourceArchive": {
+    "bytes": 2093776,
+    "sha256": "591b0617dcda0a027ac4b9cef198f300303b156c0baff11186ca59ef4e18049a",
+    "fileCount": 256,
+    "included": false,
+    "reason": "The local copy also contains eight project and documentation files from before handoff."
+  },
+  "sharedSourceArchive": {
+    "path": "source-inputs.tar.gz",
+    "bytes": 1940623,
+    "sha256": "1cc5a78622df183d40d613e894aef642f018978e39c7071739f2e51772420261",
+    "fileCount": 248,
+    "contentPolicy": "240 desktop inputs and 8 project review skill files with original paths, contents and modes."
+  },
+  "dependencyLockSha256": "0942f320c8ee0ae539dcd24ba4580b0bc4d5deaa06fb3be022b03a30ac621dfa",
+  "productionDependencyAudit": {
+    "schemaVersion": 1,
+    "status": "passed",
+    "scope": "production",
+    "command": [
+      "npm",
+      "audit",
+      "--omit=dev",
+      "--ignore-scripts",
+      "--json"
+    ],
+    "auditedAt": "2026-12-17T18:02:05.422Z",
+    "lockSha256": "0942f320c8ee0ae539dcd24ba4580b0bc4d5deaa06fb3be022b03a30ac621dfa",
+    "reportSha256": "362aff47e4870924cbad26f6f5f07146e2bab2f14247bbeb557e1422fb24df15",
+    "npmAuditReportVersion": 2,
+    "vulnerabilities": {
+      "info": 0,
+      "low": 0,
+      "moderate": 0,
+      "high": 0,
+      "critical": 0,
+      "total": 0
+    },
+    "dependencies": {
+      "prod": 101,
+      "dev": 255,
+      "optional": 23,
+      "peer": 14,
+      "peerOptional": 0,
+      "total": 356
+    },
+    "affectedPackages": []
+  },
+  "artifacts": [
+    {
+      "path": "release/mac-arm64/交易驾驶舱.app",
+      "type": "app_bundle",
+      "treeHash": "0442a0c572a4b3f6be42e124adafbe7eb96d87ebf56a5b37389e722a80315ac6",
+      "fileCount": 281
+    },
+    {
+      "path": "release/交易驾驶舱-0.24.18-arm64-mac.zip",
+      "type": "zip",
+      "bytes": 124205267,
+      "sha256": "f408ee7027add7e9822de7528cb207365967941517ade7c4b905bb9e056713e7"
+    },
+    {
+      "path": "release/交易驾驶舱-0.24.18-arm64.dmg",
+      "type": "dmg",
+      "bytes": 124961081,
+      "sha256": "298bb6cec9de8beb20046132106047e0b3bde591aba2a30f6eee3c65ad9c5e23"
+    }
+  ],
+  "protectedPreviousReleases": {
+    "entries": 1799,
+    "treeHash": "4cfb00bec39a356861c927b4aeab3f09ac552c2680739bce5a1b94a8173d5fcb",
+    "unchanged": true
+  },
+  "developmentEvidence": {
+    "priorVersion": "0.24.17",
+    "priorAcceptance": "../../acceptance/holdings-ui-2026-12-18/result.json",
+    "preVersionBumpFingerprint": "a36d3e5381bf64e2e98c01992e2cc2c5e70202ea38fa4d74ecc73f9268eaa73a"
+  },
+  "sourceGit": {
+    "available": true,
+    "commit": "a0160a1dd4165fc67722f415e41133ac13503b53",
+    "dirty": true,
+    "statusHash": "2479c74d85512d1dad429c7d3dbb1b2309166d9ecbfbfa2fbd7b34ec9afa6db0",
+    "reproducibility": "commit_plus_recorded_worktree_files_required"
+  },
+  "distribution": {
+    "developerIdSigning": "not_performed",
+    "appleNotarization": "not_performed",
+    "status": "trusted_local_testing_only"
+  }
+}

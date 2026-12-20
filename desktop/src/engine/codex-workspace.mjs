@@ -33,6 +33,9 @@ import { validateReviewEvidenceDelivery } from "./review-evidence-delivery.mjs";
 import { tradingViewReadOnlyOverride } from "./tradingview-mcp-policy.mjs";
 import { buildReadOnlyGuardDiagnostic } from "./read-only-guard-diagnostics.mjs";
 import { buildRestrictedToolPolicy, verifyRestrictedToolIsolation, supportsRestrictedToolFeatures } from "./restricted-tool-policy.mjs";
+import { buildChatReadiness } from "./chat-readiness.mjs";
+import { listAllCodexApps } from "./codex-app-catalog.mjs";
+import { CODEX_MODEL_POLICY, resolveCodexTurnModel } from "./codex-model-policy.mjs";
 import {
   assertResearchThreadBinding,
   normalizeResearchProposal,
@@ -207,6 +210,7 @@ export class CodexWorkspaceService {
     this.quarantinedReviewTurns = new Set();
     this.historyMutationQueue = Promise.resolve();
     this.sessionTransitionActive = false;
+    this.sessionIntentEpoch = 0;
     this.threadConfigOverride = {};
     this.brokerAppGuardRevision = 0;
     this.threadBrokerGuardProofs = new Map();
@@ -214,6 +218,7 @@ export class CodexWorkspaceService {
     this.threadConfiguring = new Set();
     this.brokerAppBindings = [];
     this.threadBrokerConfigReceipts = new Map();
+    this.threadModelContexts = new Map();
     this.knownLoadedThreads = new Set();
     this.brokerPolicyDiscoveryPromise = null;
     this.readOnlyGuard = emptyReadOnlyGuard();
@@ -222,6 +227,8 @@ export class CodexWorkspaceService {
     this.guardRecheckContext = null;
     this.restrictedThreadConfig = null;
     this.restrictedFeaturesSupported = false;
+    this.automaticChatPreparations = new Map();
+    this.automaticChatReplacement = null;
     this.inspectRestrictedFeatures = inspectCodexFeatures;
     this.additionalContextContract = emptyAdditionalContextContract();
   }
@@ -231,6 +238,8 @@ export class CodexWorkspaceService {
   }
 
   status() {
+    const automaticPreparing = [...this.automaticChatPreparations.values()].some(value =>
+      value.rpc === this.rpc && value.generation === this.rpcGeneration && value.threadId === this.threadId);
     const proof = this.threadBrokerGuardProofs.get(this.threadId);
     const receipt = this.threadBrokerConfigReceipts.get(this.threadId);
     const restricted = receipt?.toolMode === "restricted" || this.threadMetadata?.toolMode === "restricted";
@@ -242,11 +251,12 @@ export class CodexWorkspaceService {
       && this.readOnlyGuard.residualApps.length === 0
       && (restricted || !this.guardStartupFailure)
       && !(this.guardRecheckPromise && (!this.guardRecheckContext?.threadId || this.guardRecheckContext.threadId === this.threadId))
+      && !automaticPreparing
       && !this.threadConfiguring.has(this.threadId)
       && !this.threadBrokerGuardPromises.has(this.threadId));
     let readOnlyGuardDiagnostic = buildReadOnlyGuardDiagnostic({
       ready: readOnlyGuardReady,
-      checking: Boolean(this.startPromise || this.threadConfiguring.has(this.threadId)
+      checking: Boolean(this.startPromise || automaticPreparing || this.threadConfiguring.has(this.threadId)
         || this.threadBrokerGuardPromises.has(this.threadId)
         || this.guardRecheckPromise && (!this.guardRecheckContext?.threadId || this.guardRecheckContext.threadId === this.threadId)),
       threadId: this.threadId, proof, receipt: this.threadBrokerConfigReceipts.get(this.threadId),
@@ -261,9 +271,16 @@ export class CodexWorkspaceService {
       message: "本对话的外部 MCP / Apps 已关闭并独立核验；可继续研究。恢复外部工具请新建完整工具对话，不热改当前权限。",
       action: null, actionLabel: null,
     };
+    const ready = Boolean(this.available && this.rpc?.ready && this.threadId);
+    const chatReadiness = buildChatReadiness({ available: this.available, ready, readOnlyGuardReady,
+      checking: readOnlyGuardDiagnostic.state === "checking", diagnostic: readOnlyGuardDiagnostic });
+    if (this.automaticChatReplacement?.threadId === this.threadId) {
+      chatReadiness.replacement = { ...this.automaticChatReplacement };
+    }
     return {
       available: this.available,
-      ready: Boolean(this.available && this.rpc?.ready && this.threadId),
+      ready,
+      chatReadiness,
       active: this.activeTurns.size > 0,
       activeCount: this.activeTurns.size,
       activeThreads: [...this.activeTurns.values()].map((runtime) => ({
@@ -273,6 +290,7 @@ export class CodexWorkspaceService {
         startedAt: new Date(runtime.startedAt).toISOString(),
       })),
       provider: "Codex App Server",
+      modelPolicy: CODEX_MODEL_POLICY,
       authentication: this.available ? "ChatGPT/Codex local login" : "unavailable",
       persistent: true,
       ephemeral: false,
@@ -350,11 +368,14 @@ export class CodexWorkspaceService {
     this.threadConfiguring.clear();
     this.brokerAppBindings = [];
     this.threadBrokerConfigReceipts.clear();
+    this.threadModelContexts.clear();
     this.knownLoadedThreads.clear();
     this.brokerPolicyDiscoveryPromise = null;
     this.readOnlyGuard = emptyReadOnlyGuard();
     this.guardStartupFailure = null;
     this.restrictedFeaturesSupported = false;
+    this.automaticChatPreparations.clear();
+    this.automaticChatReplacement = null;
     // A transport-ready replacement is not a configured conversation. Keep
     // the encrypted pointer intact, but do not present the previous ID as ready.
     this.threadId = null;
@@ -558,7 +579,7 @@ export class CodexWorkspaceService {
     if (response.thread?.ephemeral === true) {
       throw new CodexWorkspaceError("protocol", "Codex 返回了临时线程，已拒绝将其标记为持久项目会话。");
     }
-    this.#recordBrokerThreadConfiguration(this.threadId, configuration, coldOrigin);
+    this.#recordThreadConfiguration(this.threadId, configuration, coldOrigin, response.modelProvider);
     this.threadMetadata = {
       threadId: this.threadId,
       cwd: response.cwd ?? this.workspaceDirectory,
@@ -590,6 +611,9 @@ export class CodexWorkspaceService {
     // The persistent thread and local session registry are already usable, so
     // hydrate capability inventory in the background. analyze() waits for this
     // exact promise before enforcing the brokerage write guard.
+    if (toolMode === "auto" && selectedToolMode === "full" && createdThreadName && !saved?.threadId) {
+      void this.#prepareAutomaticConversation(this.threadId);
+    }
     this.refreshInventory({ threadId: this.threadId }).catch((error) => {
       notify(this.onStatus, {
         phase: "codex_inventory_warning",
@@ -643,6 +667,11 @@ export class CodexWorkspaceService {
   async #discoverBrokerAppPolicy() {
     if (this.brokerPolicyDiscoveryPromise) return this.brokerPolicyDiscoveryPromise;
     const rpc = this.rpc, generation = this.rpcGeneration;
+    const previousFailure = this.guardStartupFailure;
+    const clearRecoveredPreflight = () => {
+      if (rpc === this.rpc && generation === this.rpcGeneration && this.guardStartupFailure === previousFailure
+        && ["app_identity_unavailable", "preflight_unavailable"].includes(previousFailure?.code)) this.guardStartupFailure = null;
+    };
     const operation = (async () => {
       notify(this.onStatus, { phase: "codex_read_only_preflight", message: "正在核对已安装券商 App 的写工具隔离配置；尚未启动模型分析" });
       const installed = await rpc.request("app/installed", { threadId: null, forceRefresh: true });
@@ -650,7 +679,7 @@ export class CodexWorkspaceService {
       if (rpc !== this.rpc || generation !== this.rpcGeneration) throw new CodexWorkspaceError("runtime", "券商工具预检连接已被替换。");
       // No installed runtime Apps: the per-thread MCP scan still fails closed
       // if an App write capability appears later. Skills remain asynchronous.
-      if (!installed.apps.length) return;
+      if (!installed.apps.length) { clearRecoveredPreflight(); return; }
       const catalog = await listAllMcpServerStatuses(rpc, { threadId: null });
       if (rpc !== this.rpc || generation !== this.rpcGeneration) throw new CodexWorkspaceError("runtime", "券商工具预检连接已被替换。");
       const servers = (catalog?.data ?? []).map(normalizeMcpServer);
@@ -663,7 +692,7 @@ export class CodexWorkspaceService {
         // Preserve discovery errors; do not invent an App ID from a namespace.
         let publicApps = this.apps;
         try {
-          const listed = await rpc.request("app/list", { threadId: null, cursor: null, limit: 100, forceRefetch: false });
+          const listed = await listAllCodexApps(rpc, { threadId: null });
           if (!Array.isArray(listed?.data)) throw new Error("App identity list is unavailable");
           publicApps = listed.data.filter(app => app.isAccessible === true).map(normalizeApp).filter(Boolean);
         } catch (error) {
@@ -698,6 +727,7 @@ export class CodexWorkspaceService {
       }
       if (changed) this.brokerAppGuardRevision += 1;
       this.readOnlyGuard.config = this.threadConfigOverride;
+      clearRecoveredPreflight();
     })();
     const tracked = operation.finally(() => { if (this.brokerPolicyDiscoveryPromise === tracked) this.brokerPolicyDiscoveryPromise = null; });
     this.brokerPolicyDiscoveryPromise = tracked;
@@ -714,6 +744,70 @@ export class CodexWorkspaceService {
     this.restrictedFeaturesSupported = true;
   }
 
+  #prepareAutomaticConversation(sourceThreadId, { intentEpoch = this.sessionIntentEpoch } = {}) {
+    const existing = this.automaticChatPreparations.get(sourceThreadId);
+    if (existing) return existing.promise;
+    const preparation = { rpc: this.rpc, generation: this.rpcGeneration, threadId: sourceThreadId, promise: null };
+    this.automaticChatPreparations.set(sourceThreadId, preparation);
+    const isCurrent = () => preparation.rpc === this.rpc && preparation.generation === this.rpcGeneration;
+    const canReplaceEmpty = () => isCurrent() && this.threadId === preparation.threadId
+      && !this.sessionTransitionActive && intentEpoch === this.sessionIntentEpoch
+      && !this.guardRecheckPromise
+      && !this.threadMetadata?.preview?.trim() && !this.threadMetadata?.researchBinding && !this.threadMetadata?.reviewBinding
+      && !this.activeTurns.has(sourceThreadId) && !this.analysisRequestsByThread.has(sourceThreadId)
+      && !this.pendingOperations.has(sourceThreadId);
+    const operation = (async () => {
+      try {
+        await this.#verifyThreadBrokerGuard({ threadId: sourceThreadId });
+        this.#assertReadOnlyGuard(sourceThreadId);
+        return sourceThreadId;
+      } catch (error) {
+        if (!canReplaceEmpty()) return sourceThreadId;
+        // Only a new, empty automatic conversation can fall back. Existing
+        // transcripts never change permissions or lose their history silently.
+        await this.#prepareRestrictedFeatures();
+        if (!canReplaceEmpty()) return sourceThreadId;
+        const configuration = this.#captureBrokerThreadConfiguration("restricted");
+        const name = this.threadMetadata?.name ?? defaultSessionName();
+        const response = await preparation.rpc.request("thread/start", {
+          cwd: this.workspaceDirectory, ephemeral: false, approvalPolicy: "on-request",
+          approvalsReviewer: "auto_review", sandbox: "danger-full-access",
+          config: configuration.config, serviceName: "trading_cockpit", dynamicTools: cockpitDynamicTools(),
+        });
+        const threadId = String(response?.thread?.id ?? "");
+        if (!threadId || response.thread?.ephemeral === true) throw new CodexWorkspaceError("protocol", "未取得可继续的持久对话。");
+        this.#recordThreadConfiguration(threadId, configuration, "start", response.modelProvider);
+        if (!canReplaceEmpty()) {
+          await this.#registerOwnedThread({ threadId, cwd: this.workspaceDirectory, name, preview: "",
+            toolMode: "restricted", createdAt: response.thread?.createdAt, updatedAt: new Date().toISOString() });
+          return sourceThreadId;
+        }
+        preparation.threadId = threadId;
+        await this.#activateThread(response, { expectedThreadId: threadId, name, toolMode: "restricted" });
+        if (!isCurrent() || this.threadId !== threadId || intentEpoch !== this.sessionIntentEpoch || this.sessionTransitionActive) return threadId;
+        this.automaticChatReplacement = { previousThreadId: sourceThreadId, threadId, reason: "tools_unavailable" };
+        this.#publishCapabilities();
+        await this.#verifyThreadBrokerGuard({ threadId });
+        this.#assertReadOnlyGuard(threadId);
+        if (!isCurrent() || this.threadId !== threadId || intentEpoch !== this.sessionIntentEpoch || this.sessionTransitionActive) return threadId;
+        notify(this.onStatus, { phase: "codex_chat_ready", threadId,
+          message: "对话已准备好，可以继续交流；部分外部数据暂不可用。" });
+        return threadId;
+      }
+    })().catch(() => {
+      // The failed proof/diagnostic remains authoritative. A failure to verify
+      // the fallback is a visible blocked state, not another automatic retry.
+      if (isCurrent()) notify(this.onStatus, { phase: "codex_conversation_unavailable", threadId: preparation.threadId,
+        message: "暂时无法准备这条对话，请查看连接与工具。" });
+      return preparation.threadId;
+    }).finally(() => {
+      if (this.automaticChatPreparations.get(sourceThreadId) === preparation) this.automaticChatPreparations.delete(sourceThreadId);
+      this.#publishCapabilities({ rpc: preparation.rpc, generation: preparation.generation });
+    });
+    preparation.promise = operation;
+    return operation;
+  }
+
   #captureBrokerThreadConfiguration(toolMode = "full") {
     return { generation: this.rpcGeneration, revision: this.brokerAppGuardRevision,
       toolMode,
@@ -727,8 +821,11 @@ export class CodexWorkspaceService {
       || this.ownedThreadCache.get(threadId)?.toolMode === "restricted";
   }
 
-  #recordBrokerThreadConfiguration(threadId, snapshot, origin) {
+  #recordThreadConfiguration(threadId, snapshot, origin, modelProvider) {
     if (snapshot.generation !== this.rpcGeneration) throw new CodexWorkspaceError("runtime", "对话配置响应来自已替换的连接。");
+    // The selected UI thread may change while another conversation prepares
+    // a turn. Use only that turn's own live start/resume provider.
+    this.threadModelContexts.set(threadId, { modelProvider, generation: snapshot.generation });
     if (origin && !this.knownLoadedThreads.has(threadId)) {
       this.threadBrokerConfigReceipts.set(threadId, { ...snapshot, origin,
         configHash: createHash("sha256").update(JSON.stringify(snapshot.config)).digest("hex") });
@@ -875,12 +972,7 @@ export class CodexWorkspaceService {
       return this.#verifyThreadBrokerGuard({ threadId, rpc, generation });
     }
     if (resource === "apps") {
-      return rpc.request("app/list", {
-        threadId,
-        cursor: null,
-        limit: 100,
-        forceRefetch: forceReload,
-      }).then((value) => {
+      return listAllCodexApps(rpc, { threadId, forceRefetch: forceReload }).then((value) => {
         if (!isCurrentGeneration()) return value;
         this.apps = (value?.data ?? [])
         .filter((app) => app.isAccessible === true && app.isEnabled !== false)
@@ -1126,7 +1218,6 @@ export class CodexWorkspaceService {
   }
 
   async listSessions() {
-    await this.#ensureStarted();
     // Session browsing is a local metadata operation. App Server recency is
     // reconciled on exact open/retention paths; querying thread/list here made
     // every dropdown/history render wait on the server as the list grew.
@@ -1168,9 +1259,11 @@ export class CodexWorkspaceService {
     // behind an unrelated open/switch transition: different conversations can
     // be provisioned while other threads continue running.
     if (!["auto", "full", "restricted"].includes(toolMode)) throw new CodexWorkspaceError("configuration", "研究工具模式无效。");
+    const intentEpoch = ++this.sessionIntentEpoch;
     const hadThread = Boolean(this.rpc?.ready && this.threadId);
     await this.#ensureStarted({ toolMode });
-    if (!hadThread && toolMode !== "auto" && this.threadBrokerConfigReceipts.get(this.threadId)?.origin === "start") {
+    if (!hadThread && toolMode !== "auto" && this.threadBrokerConfigReceipts.get(this.threadId)?.origin === "start"
+      && this.threadBrokerConfigReceipts.get(this.threadId)?.toolMode === toolMode) {
       if (normalizeSessionName(name)) {
         this.threadMetadata.name = normalizeSessionName(name);
         await this.store?.set?.(THREAD_STORE_KEY, this.threadMetadata);
@@ -1179,9 +1272,20 @@ export class CodexWorkspaceService {
       }
       return activeSessionResponse(this.threadMetadata);
     }
-    const selectedToolMode = toolMode === "auto" ? this.threadMetadata?.toolMode ?? "full" : toolMode;
+    // A new automatic conversation tries the configured tools again. A prior
+    // restricted conversation keeps its own immutable boundary and transcript;
+    // its temporary limitation must not become the default for every new one.
+    let selectedToolMode = toolMode === "restricted" ? "restricted" : "full";
+    if (selectedToolMode === "full") {
+      try { await this.#discoverBrokerAppPolicy(); }
+      catch (error) {
+        if (toolMode === "full") throw error;
+        try { await this.#prepareRestrictedFeatures(); }
+        catch { throw error; }
+        selectedToolMode = "restricted";
+      }
+    }
     if (selectedToolMode === "restricted") await this.#prepareRestrictedFeatures();
-    else await this.#discoverBrokerAppPolicy();
     const configuration = this.#captureBrokerThreadConfiguration(selectedToolMode);
     const sessionName = normalizeSessionName(name) ?? defaultSessionName();
     const response = await this.rpc.request("thread/start", {
@@ -1199,7 +1303,7 @@ export class CodexWorkspaceService {
     if (response.thread?.ephemeral === true) {
       throw new CodexWorkspaceError("protocol", "Codex 返回了临时线程，已拒绝创建交易驾驶舱会话。");
     }
-    this.#recordBrokerThreadConfiguration(threadId, configuration, "start");
+    this.#recordThreadConfiguration(threadId, configuration, "start", response.modelProvider);
     await this.#activateThread(response, {
         expectedThreadId: threadId,
         name: sessionName,
@@ -1207,6 +1311,7 @@ export class CodexWorkspaceService {
         toolMode: selectedToolMode,
         deferPersistence: true,
       });
+    const createdMetadata = { ...this.threadMetadata };
     // A provisional title has no value to the native history. The first real
     // user task will replace it with a concise summary. Custom caller titles
     // still sync, but never delay showing the newly created conversation.
@@ -1231,11 +1336,26 @@ export class CodexWorkspaceService {
         phase: "codex_history_warning",
         message: `30 天历史归档暂未完成：${cleanError(error)}`,
       }));
-    return activeSessionResponse(this.threadMetadata);
+    if (toolMode === "auto" && selectedToolMode === "full") {
+      const finalThreadId = await this.#prepareAutomaticConversation(threadId, { intentEpoch });
+      const finalMetadata = finalThreadId === this.threadId ? this.threadMetadata
+        : this.ownedThreadCache.get(finalThreadId) ?? createdMetadata;
+      return activeSessionResponse(finalMetadata);
+    }
+    return activeSessionResponse(createdMetadata);
   }
 
   async switchSession(threadId) {
+    const requestedId = String(threadId ?? "").trim();
+    // Initial UI hydration opens the already-selected thread to recover its
+    // transcript. That read is not a new selection intent and must not cancel
+    // the automatic preparation of this very conversation.
+    if (requestedId && requestedId === String(this.threadId ?? "") && this.rpc?.ready
+      && !this.sessionTransitionActive && !this.quarantinedReviewThreads.has(requestedId)) {
+      return activeSessionResponse(this.threadMetadata);
+    }
     this.#beginSessionTransition();
+    this.sessionIntentEpoch += 1;
     try {
       await this.#ensureStarted();
       const targetThreadId = String(threadId ?? "").trim();
@@ -1344,7 +1464,7 @@ export class CodexWorkspaceService {
         createdAt: owned.createdAt,
         updatedAt: owned.updatedAt,
       });
-      this.#recordBrokerThreadConfiguration(targetThreadId, configuration, cold ? "cold_resume" : null);
+      this.#recordThreadConfiguration(targetThreadId, configuration, cold ? "cold_resume" : null, response.modelProvider);
       this.refreshInventory({ threadId: targetThreadId }).catch((error) => notify(this.onStatus, {
         phase: "codex_inventory_warning",
         threadId: targetThreadId,
@@ -1486,20 +1606,23 @@ export class CodexWorkspaceService {
     if (response.initialTurnsPage) {
       this.initialTurnsPages.set(responseThreadId, response.initialTurnsPage);
     }
+    // Persistence may overlap another selection. Register this exact response,
+    // never whichever conversation happens to be current after an await.
+    const activatedMetadata = { ...this.threadMetadata };
     if (deferPersistence) {
-      this.#registerOwnedThread(this.threadMetadata).catch((error) => notify(this.onStatus, {
+      this.#registerOwnedThread(activatedMetadata).catch((error) => notify(this.onStatus, {
         phase: "codex_history_warning",
         threadId: responseThreadId,
         message: `新对话已可用；本地会话索引稍后补齐：${cleanError(error)}`,
       }));
-      this.store?.set?.(THREAD_STORE_KEY, this.threadMetadata).catch((error) => notify(this.onStatus, {
+      this.store?.set?.(THREAD_STORE_KEY, activatedMetadata).catch((error) => notify(this.onStatus, {
         phase: "codex_history_warning",
         threadId: responseThreadId,
         message: `新对话已可用；活动指针稍后保存：${cleanError(error)}`,
       }));
     } else {
-      await this.store?.set?.(THREAD_STORE_KEY, this.threadMetadata);
-      await this.#registerOwnedThread(this.threadMetadata);
+      await this.store?.set?.(THREAD_STORE_KEY, activatedMetadata);
+      await this.#registerOwnedThread(activatedMetadata);
     }
   }
 
@@ -2051,7 +2174,7 @@ export class CodexWorkspaceService {
     return true;
   }
 
-  async analyze({ portfolio, run, task, threadId = null, operationId = null, signal = null }) {
+  async analyze({ portfolio, run, task, threadId = null, operationId = null, signal = null, assertBeforeSend = null }) {
     throwIfAborted(signal);
     await this.#ensureStarted();
     throwIfAborted(signal);
@@ -2062,13 +2185,13 @@ export class CodexWorkspaceService {
     const requestToken = Symbol("analysis-request");
     this.analysisRequestsByThread.set(targetThreadId, requestToken);
     try {
-      return await this.#analyzeOne({ portfolio, run, task, threadId: targetThreadId, operationId, signal });
+      return await this.#analyzeOne({ portfolio, run, task, threadId: targetThreadId, operationId, signal, assertBeforeSend });
     } finally {
       if (this.analysisRequestsByThread.get(targetThreadId) === requestToken) this.analysisRequestsByThread.delete(targetThreadId);
     }
   }
 
-  async #analyzeOne({ portfolio, run, task, threadId = null, operationId = null, signal = null }) {
+  async #analyzeOne({ portfolio, run, task, threadId = null, operationId = null, signal = null, assertBeforeSend = null }) {
     throwIfAborted(signal);
     await this.#ensureStarted();
     throwIfAborted(signal);
@@ -2095,24 +2218,26 @@ export class CodexWorkspaceService {
     // Any bootstrap page predates the turn that is about to start. Do not let
     // a later reopen mistake it for a complete, current transcript.
     this.initialTurnsPages.delete(analysisThreadId);
-    // Only the brokerage read-only guard and local Skill discovery gate a
-    // turn. Optional App/connector inventory continues in the background and
+    // Optional App/connector inventory continues in the background and
     // cannot head-of-line block every conversation.
     const restricted = this.#isRestrictedThread(analysisThreadId);
-    if (!restricted && !this.readOnlyGuard.inventoryVerified && this.guardPromise) {
-      await this.guardPromise;
-    }
+    // Join the verification already running for this exact thread. Do not
+    // await the shared all-resource inventory and then immediately take the
+    // same catalog snapshot again. Each later full-mode turn still performs
+    // a fresh scan, so newly exposed transaction tools cannot borrow a cache.
+    const pendingGuard = this.threadBrokerGuardPromises.get(analysisThreadId);
+    if (pendingGuard) await pendingGuard.catch(error => {
+      if (error?.kind === "read_only_guard") throw error;
+      throw new CodexWorkspaceError("read_only_guard", "当前对话暂未完成工具检查，请稍后重新检查。", { cause: error });
+    });
     if (this.skillsPromise && (evidence.analysisScope !== "chat" || /(?:^|\s)\$/.test(task))) await this.skillsPromise;
-    if (!restricted && !this.readOnlyGuard.inventoryVerified) {
-      await this.refreshInventory({ threadId: analysisThreadId });
-    }
     // Raw catalogs may change independently of the 10-minute UI cache. Every
     // new turn scans its own thread, so newly exposed write names fail closed.
     // Restricted threads have an independent cold configuration and a strict
     // zero-external-tools proof. Do not re-couple every plain message to the
     // failing global catalogue; explicit recheck still reads a fresh snapshot.
     const isolatedProof = this.threadBrokerGuardProofs.get(analysisThreadId);
-    if (!restricted || isolatedProof?.generation !== this.rpcGeneration || !isolatedProof?.isolation?.ready) await this.#verifyThreadBrokerGuard({ threadId: analysisThreadId }).catch(error => {
+    if (!pendingGuard && (!restricted || isolatedProof?.generation !== this.rpcGeneration || !isolatedProof?.isolation?.ready)) await this.#verifyThreadBrokerGuard({ threadId: analysisThreadId }).catch(error => {
         if (error?.kind === "read_only_guard") throw error;
         throw new CodexWorkspaceError("read_only_guard", `当前对话的券商 App 工具隔离回读失败；本轮未启动：${cleanError(error)}`, { cause: error });
     });
@@ -2167,6 +2292,20 @@ export class CodexWorkspaceService {
         path: `app://${app.id}`,
       })),
     ];
+    const modelContext = this.threadModelContexts.get(analysisThreadId);
+    const assertCurrentModelContext = () => {
+      throwIfAborted(signal);
+      if (!modelContext || modelContext.generation !== this.rpcGeneration
+        || this.threadModelContexts.get(analysisThreadId) !== modelContext) {
+        throw new CodexWorkspaceError("runtime", "当前对话的模型连接已变更。本轮未发送，请重新打开对话后重试。");
+      }
+    };
+    assertCurrentModelContext();
+    const selection = await awaitWithAbort(resolveCodexTurnModel(this.rpc, {
+      modelProvider: modelContext.modelProvider, signal,
+    }), signal);
+    assertCurrentModelContext();
+    this.#assertReadOnlyGuard(analysisThreadId);
     await this.#compactBeforeTurnIfNeeded({
       threadId: analysisThreadId,
       operationId: normalizedOperationId || null,
@@ -2181,6 +2320,7 @@ export class CodexWorkspaceService {
     const runtime = {
       threadId: analysisThreadId,
       generation: this.rpcGeneration,
+      modelRequest: { ...selection, rerouted: false, reroutedTo: null },
       operationId: String(operationId ?? "").trim() || null,
       turnId: "pending",
       completion: deferred(),
@@ -2216,6 +2356,7 @@ export class CodexWorkspaceService {
     };
     // Evidence/Skill preparation above can yield while a new tool inventory
     // changes the policy. Recheck immediately before reserving/starting a turn.
+    assertCurrentModelContext();
     this.#assertReadOnlyGuard(analysisThreadId);
     if (this.activeTurns.has(analysisThreadId)) {
       throw new CodexWorkspaceError("busy", "该 Codex 对话已有一轮分析正在运行。");
@@ -2233,8 +2374,13 @@ export class CodexWorkspaceService {
     try {
       const rpc = this.rpc;
       throwIfAborted(signal);
+      // Directory checks and compaction can outlive the user's evidence.
+      // This must stay synchronous and adjacent to the sole outbound turn.
+      assertBeforeSend?.();
       const startRequest = rpc.request("turn/start", {
         threadId: analysisThreadId,
+        model: selection.model,
+        effort: selection.effort,
         ...(runtime.operationId ? { clientUserMessageId: runtime.operationId } : {}),
         cwd: this.workspaceDirectory,
         input,
@@ -2263,6 +2409,11 @@ export class CodexWorkspaceService {
         this.additionalContextContract = verifiedAdditionalContextContract();
         completed = await runtime.completion.promise;
       } else if (startOutcome.kind === "failed") {
+        if (isModelRequestRejection(startOutcome.error)) {
+          throw new CodexWorkspaceError("model_unavailable",
+            `服务未接受 ${selection.model} 的 xhigh 请求，本轮未自动降档或重发。请检查模型权限和 Codex 版本。`,
+            { rpcMethod: "turn/start", rpcCode: startOutcome.error?.rpcCode });
+        }
         if (isAdditionalContextContractFailure(startOutcome.error)) {
           const contractError = createAdditionalContextContractError(startOutcome.error);
           this.additionalContextContract = {
@@ -2459,6 +2610,7 @@ export class CodexWorkspaceService {
         ? parsedResponse.researchProposal
         : null,
       provider: "Codex App Server",
+      modelRequest: runtime.modelRequest,
       elapsedMs: Date.now() - startedAt,
       firstActivityMs: runtime.firstActivityAt == null
         ? null
@@ -2654,6 +2806,8 @@ export class CodexWorkspaceService {
     // Invalidate callbacks before terminating the child. Its asynchronous
     // `close` event must never tear down a later App Server generation.
     this.rpcGeneration += 1;
+    this.automaticChatPreparations.clear();
+    this.automaticChatReplacement = null;
     this.analysisRequestsByThread.clear();
     this.threadContextBindingPromises.clear();
     this.guardRecheckPromise = null;
@@ -2701,6 +2855,7 @@ export class CodexWorkspaceService {
         compaction.completion.reject(new CodexWorkspaceError("runtime", "Codex 对话已卸载，压缩等待已结束；请重新打开对话。"));
       }
       this.knownLoadedThreads.delete(threadId);
+      this.threadModelContexts.delete(threadId);
       this.threadBrokerConfigReceipts.delete(threadId);
       this.threadBrokerGuardProofs.delete(threadId);
       return;
@@ -2785,6 +2940,25 @@ export class CodexWorkspaceService {
       return;
     }
     if (!runtime) return;
+    if (method === "model/rerouted") {
+      // A routing notification is not a turn ID receipt. Buffer an early
+      // event until a matching response or item identifies this turn.
+      if (!eventTurnId) return;
+      if (runtime.turnId === "pending") {
+        runtime.pendingNotifications.push(message);
+        return;
+      }
+      if (eventTurnId !== runtime.turnId) return;
+      const model = typeof params.toModel === "string" && /^[a-zA-Z0-9._-]{1,100}$/.test(params.toModel)
+        ? params.toModel : null;
+      runtime.modelRequest.rerouted = true;
+      runtime.modelRequest.reroutedTo = model;
+      notify(this.onStatus, {
+        phase: "codex_model_rerouted", threadId: eventThreadId, operationId: runtime.operationId,
+        message: `服务已将本轮请求改派至${model || "其他模型"}，实际推理强度未确认。`,
+      });
+      return;
+    }
     // Any correlated inbound event proves the transport is alive. Only a run
     // of failed reconciliation requests with no intervening traffic may trip
     // the transport circuit breaker; elapsed model-thinking time never does.
@@ -3053,6 +3227,16 @@ export class CodexWorkspaceService {
 
   #handleExit(error, { generation = this.rpcGeneration, rpc = this.rpc } = {}) {
     if (generation !== this.rpcGeneration || rpc !== this.rpc) return;
+    // An idle disconnect is a terminal state, not preparation. Invalidate old
+    // in-flight callbacks before publishing; status reads do not restart it.
+    this.rpcGeneration += 1;
+    this.startPromise = null;
+    this.guardPromise = null;
+    this.guardStartupFailure = { code: "runtime_unavailable" };
+    this.guardRecheckPromise = null;
+    this.guardRecheckContext = null;
+    this.threadConfiguring.clear();
+    this.threadBrokerGuardPromises.clear();
     this.#rejectCompactions(new CodexWorkspaceError("runtime", cleanError(error ?? "Codex App Server 已退出。")));
     if (this.inventoryRefreshTimer) clearTimeout(this.inventoryRefreshTimer);
     this.inventoryRefreshTimer = null;
@@ -3084,7 +3268,9 @@ export class CodexWorkspaceService {
     }
     this.activeTurns.clear();
     this.threadId = null;
+    this.threadMetadata = null;
     this.rpc = null;
+    notify(this.onCapabilities, this.capabilities());
   }
 
   #recordCompletedAgentMessage(runtime, item, turnId, { recovered = false } = {}) {
@@ -3837,6 +4023,7 @@ export class CodexAppServerRpc {
     const generation = ++this.startGeneration;
     const environment = { ...this.environment };
     const publishNetworkState = (network) => {
+      if (generation !== this.startGeneration) return;
       this.networkState = network;
       try { Promise.resolve(this.onNetworkState({ ...network })).catch(() => {}); }
       catch { /* observer failures cannot change routing */ }
@@ -3862,26 +4049,48 @@ export class CodexAppServerRpc {
       throw new CodexWorkspaceError("runtime", "Codex 启动已取消；未启动新的后台进程。");
     }
     publishNetworkState(launch.network);
-    this.process = this.spawnImpl(this.codexPath, launch.args, {
+    const child = this.spawnImpl(this.codexPath, launch.args, {
       cwd: this.cwd,
       env: environment,
       stdio: ["pipe", "pipe", "pipe"],
     });
-    this.process.once("error", (error) => this.#failAll(error));
-    this.process.once("close", (code, signal) => {
+    this.process = child;
+    this.stderr = "";
+    this.initializeInfo = null;
+    const isCurrent = () => generation === this.startGeneration && this.process === child;
+    const disconnected = (error, terminate = false) => {
+      if (!isCurrent()) return;
+      this.ready = false;
+      this.initializeInfo = null;
+      this.process = null;
+      this.reader?.close();
+      this.reader = null;
+      this.#failAll(error);
+      if (terminate && !child.killed) child.kill("SIGTERM");
+      try { Promise.resolve(this.onExit(error)).catch(() => {}); }
+      catch { /* an observer cannot turn a broken pipe into an uncaught error */ }
+    };
+    child.once("error", (error) => disconnected(error, true));
+    child.once("close", (code, signal) => {
       const error = new Error(
         `Codex App Server exited${signal ? ` (${signal})` : ` (exit ${code ?? 1})`}${this.stderr ? `: ${this.stderr}` : ""}`,
       );
-      this.#failAll(error);
-      this.onExit(error);
+      disconnected(error);
     });
-    this.process.stderr?.setEncoding("utf8");
-    this.process.stderr?.on("data", (chunk) => {
+    // Stream errors (notably asynchronous EPIPE during exit) are not process
+    // error events and cannot be caught around stdin.write(). Reject pending
+    // requests once; never replay a possibly accepted turn/start.
+    child.stdin?.on("error", error => disconnected(error, true));
+    child.stdout?.on("error", error => disconnected(error, true));
+    child.stderr?.on("error", error => disconnected(error, true));
+    child.stderr?.setEncoding("utf8");
+    child.stderr?.on("data", (chunk) => {
+      if (!isCurrent()) return;
       if (this.stderr.length < MAX_STDERR_BYTES) this.stderr += String(chunk).slice(0, MAX_STDERR_BYTES);
       this.onStderr(String(chunk));
     });
-    this.reader = readline.createInterface({ input: this.process.stdout });
-    this.reader.on("line", (line) => this.#acceptLine(line));
+    this.reader = readline.createInterface({ input: child.stdout });
+    this.reader.on("line", (line) => { if (isCurrent()) this.#acceptLine(line); });
     try {
       this.initializeInfo = await this.request("initialize", {
         clientInfo: {
@@ -3891,15 +4100,17 @@ export class CodexAppServerRpc {
         },
         capabilities: { experimentalApi: true },
       }, { timeoutMs: RPC_STARTUP_TIMEOUT_MS });
+      if (!isCurrent()) throw new CodexWorkspaceError("runtime", "Codex 启动连接已被替换。");
+      this.notify("initialized", {});
+      this.ready = true;
     } catch (error) {
+      if (isCurrent()) this.dispose();
       if (Number(error?.rpcCode) === -32602
         || /experimentalApi|experimental_api/i.test(String(error?.message ?? ""))) {
         throw createExperimentalApiInitializationError(error);
       }
       throw error;
     }
-    this.notify("initialized", {});
-    this.ready = true;
   }
 
   request(method, params = {}, { timeoutMs = RPC_REQUEST_TIMEOUT_MS } = {}) {
@@ -3959,8 +4170,13 @@ export class CodexAppServerRpc {
     let message;
     try {
       message = JSON.parse(line);
+      if (!message || typeof message !== "object" || Array.isArray(message)) throw new Error("Invalid RPC message shape");
     } catch {
-      this.#failAll(new CodexWorkspaceError("protocol", "Codex App Server 返回了无效 JSON。"));
+      const error = new CodexWorkspaceError("protocol", "Codex App Server 返回了无效 JSON。");
+      this.#failAll(error);
+      this.dispose();
+      try { Promise.resolve(this.onExit(error)).catch(() => {}); }
+      catch { /* malformed transport output cannot escape through an observer */ }
       return;
     }
     if (Object.hasOwn(message, "id") && (Object.hasOwn(message, "result") || Object.hasOwn(message, "error"))) {
@@ -4115,6 +4331,9 @@ export function buildCodexEvidence({ portfolio, run, task }) {
 
 export function buildWorkspaceAdditionalContext(evidence, prompt) {
   assertResearchContextBoundary(evidence);
+  if (evidence?.analysisScope === "review" && (evidence.scopedContext?.marketOverview || evidence.context?.marketOverview)) {
+    throw new CodexWorkspaceError("context_contract", "复盘不能附加当前盘面。");
+  }
   const contexts = {
     "trading-cockpit-instructions": applicationContext(prompt),
   };
@@ -4515,6 +4734,7 @@ function addStandardAnalysisContexts(contexts, evidence) {
       "conditional-plan",
       "evidence-trace",
       ...(scoped.researchThesis ? ["research-thesis"] : []),
+      ...(scoped.marketOverview ? ["market-overview"] : []),
     ],
   });
   addChunkedJsonContext(contexts, "trading-cockpit-evidence-portfolio", {
@@ -4533,6 +4753,15 @@ function addStandardAnalysisContexts(contexts, evidence) {
     target: scoped?.target ?? evidence?.candidateTarget ?? null,
     selectedPosition: evidence?.selectedPosition ?? null,
   });
+  if (scoped.marketOverview) {
+    if (!["chat", "portfolio"].includes(evidence.analysisScope) || scoped.researchThesis
+      || !evidence.context?.marketOverview?.id) {
+      throw new CodexWorkspaceError("context_contract", "盘面仅用于显式选择的盘面或组合分析。");
+    }
+    addChunkedJsonContext(contexts, "trading-cockpit-evidence-market-overview", {
+      ...delivery, block: "market-overview", marketOverview: scoped.marketOverview,
+    });
+  }
   if (scoped.researchThesis) {
     addChunkedJsonContext(contexts, "trading-cockpit-evidence-research-thesis", {
       ...delivery,
@@ -4702,6 +4931,11 @@ export function validateWorkspaceEvidenceDelivery(evidence, contexts) {
     ["scopedContext.numericEvidence.facts", scoped.numericEvidence?.facts ?? [], rows("numeric-evidence", "facts")],
     ["localEvidenceTrace", evidence?.localEvidenceTrace ?? [], rows("evidence-trace", "evidenceTrace")],
   ];
+  if (scoped.marketOverview) {
+    checks.push(["scopedContext.marketOverview", scoped.marketOverview, field("market-overview", "marketOverview")]);
+  } else if (documents.some(document => document.block === "market-overview")) {
+    throw new CodexWorkspaceError("context_contract", "本轮没有选择盘面快照。");
+  }
   if (scoped.researchThesis) {
     checks.push(["scopedContext.researchThesis", scoped.researchThesis, field("research-thesis", "researchThesis")]);
   } else if (documents.some(document => document.block === "research-thesis")) {
@@ -5069,6 +5303,12 @@ export function buildWorkspacePrompt(evidence) {
   return [
     "你是交易驾驶舱中的 Codex Agent。当前窗口对应一个独立的持久 Codex thread；只延续该 thread，不混入其他会话。",
     `分析范围：${evidence.analysisScope}。${scopeInstruction}`,
+    ...(evidence.scopedContext?.marketOverview ? [
+      "用户显式附加了 market-overview。只比较可用的美国上市 ETF 相对前收的涨跌，标清来源、延时、时间和有效样本数。它们是市场代理，不等于当地指数或全市场涨跌家数。手工导入未核验，不补缺失。区分事实、可能解释、反证与下次验证条件。不要根据相关性断言收益归因或用快照计算交易数量。",
+      evidence.analysisScope === "portfolio"
+        ? "核对每个账户和盘面各自的截止时间与估值缺口，结合持仓方向、集中度与重复暴露，列出优先复查的标的及理由。"
+        : "只看盘面，不读取账户、持仓或私有记录。",
+    ] : []),
     evidenceContract,
     toolPolicy,
     ...(!isBlind ? ["TradingView MCP 是可选研究数据源，不是第二个 Agent，也不是券商账户真相。若已连接，可围绕本轮选中标的/候选或组合查询自选、K线、基本面和新闻；先确认 EXCHANGE:TICKER，不把中间网页当前图表、手动画线或私有 Pine 指标视为已读取。TV Beta 行情可能延迟，必须独立注明来源、数据截止/返回时间、币种、周期、复权和交易时段（未返回则写未知），不得覆盖冻结持仓、成本、USD估值或宿主可执行仓位依据。EMA 3/5/8/13/21/144/169 若需要应基于足够已完成K线计算，不能用预置技术评级冒充；Fib 需要明确真实锚点。只允许本项目列出的查询工具，不得创建、激活、修改或删除自选列表/提醒，也不得使用 get_active_watchlist。401/403、429、503或超时出现一次即明确降级，继续给出已有证据支持的回答，不循环重试。当前新闻、分析师预期或财报日历不得倒填为历史时点已知事实。"] : []),
@@ -5667,6 +5907,7 @@ export function applyCodexWorkspaceAnalysis(run, analysis) {
     ...(researchProposal ? { researchProposal } : {}),
     modelAnalysis: {
       provider: analysis.provider,
+      modelRequest: analysis.modelRequest ?? null,
       persistent: true,
       ephemeral: false,
       threadId: analysis.threadId,
@@ -7077,13 +7318,23 @@ function verifiedAdditionalContextContract() {
   };
 }
 
-function isAdditionalContextContractFailure(error) {
-  const code = Number(error?.rpcCode);
+function isModelRequestRejection(error) {
+  const field = String(error?.rpcData?.field ?? "");
   const message = String(error?.message ?? "");
-  return code === -32602
-    || /(?:additionalContext|additional_context).*(?:unsupported|unknown|invalid|unexpected)/i.test(message)
-    || /(?:unsupported|unknown|invalid|unexpected).*(?:additionalContext|additional_context)/i.test(message)
-    || /invalid params[^\n]*\(-32602\)/i.test(message);
+  if (/^(?:model|effort|reasoning_?effort)$/i.test(field)) return true;
+  if (/additional_?context/i.test(field || message)) return false;
+  return /\b(?:model|effort|reasoning_?effort|xhigh)\b/i.test(message)
+    && (Number(error?.rpcCode) === -32602
+      || /(?:unsupported|not supported|not available|invalid|unknown|not found)/i.test(message));
+}
+
+function isAdditionalContextContractFailure(error) {
+  // -32602 alone means "invalid params". It does not identify which
+  // parameter failed, and must not invalidate a verified evidence contract.
+  const message = String(error?.message ?? "");
+  return /^additional_?context$/i.test(String(error?.rpcData?.field ?? ""))
+    || /additional_?context/i.test(message) && (Number(error?.rpcCode) === -32602
+      || /unsupported|unknown|invalid|unexpected/i.test(message));
 }
 
 function createAdditionalContextContractError(error) {
@@ -7301,17 +7552,32 @@ function receiptDeniesMcpTool(receipt, tool) {
     || Array.isArray(policy?.enabled_tools) && !policy.enabled_tools.includes(tool.tool);
 }
 
-async function listAllMcpServerStatuses(rpc, { threadId } = {}) {
+export async function listAllMcpServerStatuses(rpc, { threadId, timeoutMs = RPC_REQUEST_TIMEOUT_MS } = {}) {
+  // The budget covers the entire directory, not each page independently.
+  // A slow/malformed directory is unavailable, never an empty safe catalog.
+  const budget = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : RPC_REQUEST_TIMEOUT_MS;
+  const deadlineAt = Date.now() + budget;
+  const timedOut = () => new CodexWorkspaceError("timeout", "Codex 工具清单读取超时；只读保护未验证。");
   const data = [];
   const seenCursors = new Set();
   let cursor = null;
   for (let page = 0; page < MAX_MCP_INVENTORY_PAGES; page += 1) {
-    const value = await rpc.request("mcpServerStatus/list", {
-      threadId,
-      detail: "toolsAndAuthOnly",
-      limit: 100,
-      ...(cursor == null ? {} : { cursor }),
-    });
+    const remaining = deadlineAt - Date.now();
+    if (remaining <= 0) throw timedOut();
+    let timer;
+    let value;
+    try {
+      value = await Promise.race([
+        rpc.request("mcpServerStatus/list", {
+          threadId,
+          detail: "toolsAndAuthOnly",
+          limit: 100,
+          ...(cursor == null ? {} : { cursor }),
+        }, { timeoutMs: remaining }),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(timedOut()), remaining); }),
+      ]);
+    } finally { clearTimeout(timer); }
+    if (Date.now() > deadlineAt) throw timedOut();
     if (!Array.isArray(value?.data)) {
       throw new CodexWorkspaceError(
         "protocol",
@@ -7319,9 +7585,10 @@ async function listAllMcpServerStatuses(rpc, { threadId } = {}) {
       );
     }
     data.push(...value.data);
-    const nextCursor = value?.nextCursor == null
-      ? null
-      : String(value.nextCursor).trim() || null;
+    if (value.nextCursor != null && (typeof value.nextCursor !== "string" || !value.nextCursor.trim())) {
+      throw new CodexWorkspaceError("protocol", "Codex MCP 能力清单返回了无效分页游标；只读保护未验证。");
+    }
+    const nextCursor = value.nextCursor ?? null;
     if (!nextCursor) return { data, nextCursor: null };
     if (seenCursors.has(nextCursor)) {
       throw new CodexWorkspaceError(

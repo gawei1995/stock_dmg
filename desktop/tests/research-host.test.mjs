@@ -94,7 +94,7 @@ test("research module is encrypted business data in existing backup root, not cr
 test("broker reauthorization cancels account-bound analysis but does not cancel free research", () => {
   const research = new AbortController(), position = new AbortController(), legacy = new AbortController();
   const context = vm.createContext({
-    longbridgeAuthorizationLifecycle: { advance: () => 2 },
+    longbridgeAuthorizationLifecycle: { advance: () => 2 }, marketOverview: { clear(provider) { assert.equal(provider, "longbridge"); } }, safeSend() {},
     activeAgentOperations: new Map([
       ["research", { scope: "chat", controller: research }],
       ["position", { scope: "position", controller: position }],

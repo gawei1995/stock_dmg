@@ -1,0 +1,18 @@
+{
+  "synthetic": true,
+  "sidebar": {
+    "width": 220,
+    "ibkrRows": 14,
+    "longbridgeRows": 8,
+    "combinedRows": 21,
+    "reorderedFocus": true,
+    "expandedRefresh": true,
+    "wheelReachedEnd": [
+      "ibkr",
+      "longbridge",
+      "all"
+    ],
+    "searchAndClear": true,
+    "pagingAndKeyboard": true
+  }
+}

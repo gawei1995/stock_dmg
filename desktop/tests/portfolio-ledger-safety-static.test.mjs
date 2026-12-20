@@ -247,7 +247,8 @@ test("snapshot reconnect is saved-auth, window and backoff gated before the same
   assert.match(reconnect, /if \(!isUsEodCaptureWindow\(now\)/);
   assert.match(reconnect, /hasSavedAuthorization/);
   assert.match(reconnect, /decideSnapshotReconnect/);
-  assert.match(reconnect, /longbridge\.connect\(\{ interactive: false \}\)/);
+  assert.match(reconnect, /connectLongbridgeForHost\(\{ interactive: false \}\)/);
+  assert.match(main, /async function connectLongbridgeForHost\(options\) \{\s*const connecting = longbridge\.connect\(options\)/);
   assert.match(reconnect, /recordSnapshotReconnectOutcome/);
   assert.match(reconnect, /classification\.kind === "auth" \|\| classification\.kind === "permission"/);
   assert.match(sweep, /reconnectLongbridgeForSnapshotCapture\(now\)/);

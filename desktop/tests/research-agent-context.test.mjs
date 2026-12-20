@@ -219,6 +219,8 @@ test("production service requests native research output, keeps one binding and 
   const result = await service.analyze({ portfolio: null, run, task: "update", operationId: "pending-research" });
   assert.equal(result.text, "# Synthetic research\n\nKeep this answer.");
   assert.equal(result.researchProposal.fields.stage, "2R");
+  assert.equal(result.modelRequest.model, "gpt-6.2-sol");
+  assert.equal(result.modelRequest.effort, "xhigh");
   assert.deepEqual(rpc.calls.find(call => call.method === "turn/start").params.outputSchema.required,
     ["analysisMarkdown", "researchProposal"]);
   let sessions = await service.listSessions();
@@ -246,6 +248,15 @@ test("production service requests native research output, keeps one binding and 
   sessions = await service.listSessions();
   assert.deepEqual(sessions.sessions.find(item => item.id === id).researchContext, { researchThesisId: "thesis-a" });
   await assert.rejects(service.analyze({ portfolio: null, run: plain, task: "plain" }), /选择对应研究记录/);
+  rpc.latest = "gpt-6.3-astra";
+  await service.analyze({ portfolio: null, run: revision2, task: "resume" });
+  assert.deepEqual(rpc.calls.filter(call => call.method === "turn/start").map(({ params }) =>
+    [params.threadId, params.model, params.effort]), [
+      [id, "gpt-6.2-sol", "xhigh"], [id, "gpt-6.2-sol", "xhigh"],
+      [plainSession.id, "gpt-6.2-sol", "xhigh"], [id, "gpt-6.3-astra", "xhigh"],
+    ]);
+  assert.deepEqual(rpc.calls.filter(call => call.method === "model/list").map(call => call.params.modelProvider),
+    ["synthetic", "synthetic", "synthetic", "synthetic"]);
 });
 
 test("research service keeps raw answer when upstream ignores structured schema", async t => {
@@ -349,6 +360,11 @@ class ResearchRpc {
   respondError() {}
   async request(method, params = {}) {
     this.calls.push({ method, params: structuredClone(params) });
+    if (method === "model/list") {
+      const model = this.latest ?? "gpt-6.2-sol";
+      return { data: [{ id: model, model, hidden: false, supportedReasoningEfforts: [{ reasoningEffort: "xhigh" }] }],
+        nextCursor: null };
+    }
     if (method === "config/read") return { config: {} };
     if (method === "app/installed") return { apps: [] };
     if (["app/list", "mcpServerStatus/list"].includes(method)) return { data: [], nextCursor: null };

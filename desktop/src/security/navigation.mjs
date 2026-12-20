@@ -1,3 +1,5 @@
+export const DEFAULT_TV_URL = "https://www.tradingview.com/chart/";
+
 const TV_HOSTS = new Set([
   "tradingview.com",
   "www.tradingview.com",
@@ -28,6 +30,19 @@ export function isTradingViewUrl(value) {
   } catch {
     return false;
   }
+}
+
+export function tradingViewChartUrl(current, tvSymbol) {
+  const symbol = typeof tvSymbol === "string" ? tvSymbol.toUpperCase() : "";
+  if (!/^[A-Z0-9._:-]{1,40}$/.test(symbol)) throw new Error("TradingView symbol 无效。");
+  // The native view can be on sign-in, a market page or a published idea.
+  // Preserve layout settings only on a chart, never carry other page state.
+  const page = isTradingViewUrl(current) ? new URL(current) : null;
+  const chart = page && !page.username && !page.password && !page.port
+    && /^\/chart(?:\/[A-Za-z0-9_-]+)?\/?$/.test(page.pathname);
+  const target = chart ? page : new URL(DEFAULT_TV_URL);
+  target.searchParams.set("symbol", symbol);
+  return target.toString();
 }
 
 export function isAllowedAuthPopup(value) {

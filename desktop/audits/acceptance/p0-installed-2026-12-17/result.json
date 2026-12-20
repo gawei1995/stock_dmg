@@ -1,0 +1,158 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-17",
+  "timezone": "Asia/Shanghai",
+  "status": "installed_ibkr_workflow_verified_longbridge_sync_failed",
+  "installation": {
+    "version": "0.24.16",
+    "installedByUser": true,
+    "appUnderApplications": true,
+    "matchedFiles": 281,
+    "verifiedTreeSha256": "1f3a5b3fd9609f5578c6922ade53b201c89df7f87a329afaca03a2e8831c9592",
+    "releaseInputFingerprint": "3c921e08db8cdc261b7e63204478827176440e567247b8d536c7cae76e61dbd6",
+    "matchedBeforeSourceEdits": true,
+    "installedBundleUnchangedAfterSourceEdits": true
+  },
+  "passScope": {
+    "installedPasses": 1,
+    "readOnly": true,
+    "orderActions": 0,
+    "realModelSubmissions": 1,
+    "privateScreenshotsSaved": false,
+    "privatePromptsOrResponsesCopied": false,
+    "credentialChanges": false,
+    "userResearchWrites": 0
+  },
+  "ibkr": {
+    "connection": "TWS",
+    "scope": "IBKR only",
+    "manualRefresh": true,
+    "before": "refresh_needed",
+    "after": "synced",
+    "positions": 8,
+    "rowsWithDisplayedPrice": 8,
+    "rowsWithDisplayedWeight": 8,
+    "snapshotAgeBelowTwoMinutesAtSend": true,
+    "marks": "UNKNOWN",
+    "fxTimeVerified": false,
+    "executionSizingVerified": false
+  },
+  "market": {
+    "provider": "IBKR TWS",
+    "asOfUsTradingDate": "2026-12-16",
+    "session": "regular",
+    "comparable": 28,
+    "total": 28,
+    "up": 20,
+    "unchanged": 0,
+    "down": 8,
+    "subject": "US-listed proxy ETFs in USD",
+    "realtimeEntitlementVerified": false,
+    "nonSimultaneous": true
+  },
+  "review": {
+    "path": "holding > review agenda > saved judgment > observation form > cockpit",
+    "existingNonprivateFixture": true,
+    "versionsVisible": [
+      1,
+      2
+    ],
+    "currentVersion": 2,
+    "revision": 3,
+    "priorEditedCheckVisible": true,
+    "observationFormReachable": true,
+    "ibkrOrderLimitationVisible": true,
+    "observationsWritten": 0,
+    "ibkrHistoricalOrdersSupported": false,
+    "realOrderCycleInspected": false
+  },
+  "analysis": {
+    "attachment": "IBKR TWS + IBKR portfolio",
+    "accountScopePreserved": true,
+    "marketAndPortfolioReceipt": true,
+    "replyVerified": [
+      "scope and number of positions",
+      "source and coverage",
+      "advance / flat / decline counts",
+      "concentration",
+      "disconfirming evidence",
+      "next check",
+      "cost-basis return distinguished from day change"
+    ],
+    "firstUiResponseSeconds": 0.2,
+    "uiCompletionSeconds": 28.7,
+    "externalToolCalls": 0,
+    "attachmentCleared": true,
+    "oneTurnOnly": true,
+    "model": {
+      "codexCli": "0.178.0-alpha.5",
+      "catalogScope": "visible stable general GPT models on the same local CLI that declare xhigh",
+      "highestEligible": "gpt-6.3-astra",
+      "requestLabel": [
+        "gpt-6.3-astra",
+        "xhigh"
+      ],
+      "appServerThreadIndex": [
+        "gpt-6.3-astra",
+        "xhigh"
+      ],
+      "sameTurnContext": [
+        "gpt-6.3-astra",
+        "xhigh"
+      ],
+      "uniqueNewMeteredWorkspaceThreads": 1,
+      "turnStarts": 1,
+      "turnCompletions": 1,
+      "tokenUsageRecorded": true,
+      "rerouteObserved": false,
+      "independentBackendModelAndEffortReceipt": false
+    }
+  },
+  "longbridge": {
+    "connectedAndSyncing": true,
+    "staleDisconnectedMessageObserved": true,
+    "healthConnection": "normal",
+    "healthHoldings": "unavailable",
+    "ibkrSubmitButtonDisabledDuringLongbridgeOperation": true,
+    "shortcutCompletedInInstalledBuild": true,
+    "finalSync": "failed",
+    "error": "Longbridge account_balance returned no account records.",
+    "rawBrokerPayloadCaptured": false,
+    "exactLiveCauseProven": false,
+    "actualBalanceRecoveryVerified": false
+  },
+  "sourceFollowup": {
+    "released": false,
+    "installed": false,
+    "inputFingerprint": "23aa93b2124880f2da30e3f4d421eccbc7f1593eeb56e1946dd99b0043869164",
+    "separateFromFrozenBuild": true,
+    "officialContract": "https://github.com/longbridge/longbridge-mcp/blob/04c9cbea7426096c0e013e4718f4ed25bd4d59b7/src/tools/support/output_contract.rs#L9-L36",
+    "changes": [
+      "array envelope decoding and rejection of truncated / invalid responses",
+      "bounded OAuth callback cleanup and connection readiness",
+      "45 second portfolio sync deadline and late-write guard",
+      "per-broker connection and refresh status",
+      "independent IBKR submission and consistent keyboard/button gates"
+    ],
+    "initialRun": {
+      "tests": 1512,
+      "passed": 1511,
+      "failed": 1,
+      "skipped": 0,
+      "cancelled": 0,
+      "issue": "The newly added callback response test expected closing HTML tags that the success page omitted."
+    },
+    "scopedRecheck": {
+      "fix": "Complete the success response HTML.",
+      "suite": "loopback-callback.test.mjs",
+      "passed": 3,
+      "failed": 0
+    },
+    "isolatedSourceUiPassed": [
+      "ibkr",
+      "health",
+      "overview"
+    ],
+    "repeatLiveCalls": 0
+  }
+}

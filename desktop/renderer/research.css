@@ -74,3 +74,45 @@
   .research-sidebar { max-height: 390px; border-right: 0; border-bottom: 1px solid var(--line); }
   .research-detail-scroll { overflow: visible; }
 }
+
+/* Shared agenda and day-level follow-up from the overview. */
+.review-agenda { min-width: 0; container-type: inline-size; color: var(--text); }
+.agenda-heading, .agenda-footer, .agenda-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.agenda-heading h3 { font-size: 14px; margin: 0 5px 0 0; }
+.agenda-heading { margin-bottom: 8px; }
+.agenda-heading .agenda-btn { margin-left: auto; }
+.agenda-btn {
+  border: 1px solid var(--line-strong); border-radius: 6px; background: var(--panel-2);
+  padding: 6px 9px; color: #c3d8dd; font: 500 11px/1.4 var(--sans); cursor: pointer;
+  overflow-wrap: anywhere; max-width: 100%;
+}
+.agenda-btn:hover { color: var(--text); border-color: var(--cyan); }
+.agenda-btn:is([data-agenda-action="record"],[data-agenda-action="proposal"]) {
+  color: #7adddf; background: var(--cyan-soft); border-color: #295158;
+}
+.agenda-list { min-width: 0; }
+.agenda-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.agenda-text { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: baseline; gap: 4px 9px; }
+.agenda-text strong, .agenda-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agenda-text strong { font-size: 12px; font-weight: 550; }
+.agenda-text small { grid-column: 1/-1; font-size: 11px; color: #a4b7c3; }
+.agenda-hint, .agenda-due { font-size: 11px; line-height: 1.55; color: #9aafbc; overflow-wrap: anywhere; }
+.agenda-due { color: var(--amber); }
+.agenda-footer { border-top: 1px solid var(--line); padding-top: 10px; }
+.agenda-footer > span { flex: 1 1 200px; }
+.agenda-more > summary { font-size: 11px; color: var(--cyan); padding: 6px 0 10px; cursor: pointer; }
+.agenda-more[open] { max-height: 340px; overflow-y: auto; }
+@container (max-width: 560px) {
+  .agenda-row { grid-template-columns: minmax(0,1fr); }
+  .agenda-heading { justify-content: space-between; }
+  .agenda-heading .agenda-btn { margin-left: 0; }
+}
+.research-review-context {
+  margin: 0 0 14px; padding: 12px 14px;
+  border-radius: 7px; border-left: 2px solid var(--cyan);
+  background: #10242c; color: #c8dce4; line-height: 1.6;
+}
+.research-review-context p { white-space: pre-wrap; max-height: 115px; overflow: auto; user-select: text; }
+.research-observations, .research-proposal { scroll-margin-top: 8px; }
+.research-notice[data-tone="error"] { position: sticky; top: 0; z-index: 1; }
+#research-observation-form label { min-width: 0; }

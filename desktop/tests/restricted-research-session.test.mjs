@@ -37,6 +37,147 @@ test("full inventory failures stay blocked while an explicitly new restricted co
   assert.equal(rpc.calls.some(call => call.method === "thread/archive" && call.params.threadId === fullThreadId), false);
 });
 
+test("a new automatic conversation safely falls back after its own full catalog fails without changing the first thread", async t => {
+  const { service, rpc, store } = await fixture(t, { fullInventoryError: true });
+  await service.prepare();
+  await waitForChatPreparation(service);
+  assert.equal(service.status().chatReadiness.state, "ready");
+  assert.equal(service.status().researchMode.kind, "restricted");
+  const starts = rpc.calls.filter(call => call.method === "thread/start");
+  assert.equal(starts.length, 2);
+  assert.notEqual(starts[0].params.config.features?.apps, false);
+  assertRestrictedConfig(starts[1].params.config);
+  const replacement = service.capabilities().chatReadiness.replacement;
+  assert.equal(replacement.threadId, service.threadId);
+  assert.equal(replacement.previousThreadId, "synthetic-research-1");
+  const registry = await store.get("codexWorkspaceThreadRegistry");
+  assert.equal(registry.threads.find(x => x.threadId === replacement.previousThreadId).toolMode, "full");
+  assert.equal(registry.threads.find(x => x.threadId === replacement.threadId).toolMode, "restricted");
+  assert.equal(rpc.calls.some(call => call.method === "thread/resume" || call.method === "turn/start"), false);
+});
+
+test("an unverified automatic fallback stops once and cannot queue a question forever", async t => {
+  const { service, rpc } = await fixture(t, { fullInventoryError: true, restrictedInventoryFault: "visible" });
+  await service.prepare();
+  await waitForChatPreparation(service);
+  assert.equal(service.status().chatReadiness.state, "blocked");
+  assert.equal(service.status().chatReadiness.canQueue, false);
+  assert.equal(rpc.calls.filter(call => call.method === "thread/start").length, 2);
+  await assert.rejects(research(service), { kind: "read_only_guard" });
+  assert.equal(rpc.calls.some(call => call.method === "turn/start"), false);
+});
+
+test("automatic new conversations retry recovered full tools instead of inheriting a restricted mode forever", async t => {
+  const { service, rpc } = await fixture(t, { globalInstalledError: true });
+  await service.prepare();
+  await service.refreshInventory();
+  const restrictedId = service.threadId;
+  const restrictedConfig = structuredClone(rpc.configs.get(restrictedId));
+  rpc.fixture.globalInstalledError = false;
+  service.guardStartupFailure = { code: "app_identity_unavailable" };
+  const created = await service.createSession();
+  assert.notEqual(created.id, restrictedId);
+  assert.equal(service.status().chatReadiness.state, "ready");
+  assert.equal(service.status().researchMode.kind, "full");
+  assert.equal(service.guardStartupFailure, null);
+  assert.deepEqual(rpc.configs.get(restrictedId), restrictedConfig);
+  assert.equal(rpc.calls.some(call => call.method === "thread/resume" && call.params.threadId === restrictedId), false);
+});
+
+test("an explicit restricted session joining a full startup receives a separate correct-mode thread", async t => {
+  const { service, rpc } = await fixture(t, { deferConfig: true });
+  const starting = service.prepare({ toolMode: "full" });
+  await until(() => typeof rpc.releaseConfig === "function");
+  const restricted = service.createSession({ toolMode: "restricted" });
+  rpc.releaseConfig();
+  await starting;
+  const created = await restricted;
+  await service.refreshInventory({ threadId: created.id });
+  assert.equal(rpc.calls.filter(x => x.method === "thread/start").length, 2);
+  assertRestrictedConfig(rpc.configs.get(created.id));
+  assert.equal(service.threadBrokerConfigReceipts.get(created.id).toolMode, "restricted");
+  assert.equal(service.status().chatReadiness.state, "ready");
+});
+
+test("a first full-mode message joins its live startup proof without taking a duplicate scan", async t => {
+  const { service, rpc } = await fixture(t, { deferFullInventory: true });
+  await service.prepare();
+  await until(() => typeof rpc.releaseInventory === "function");
+  const response = research(service);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(rpc.calls.some(call => call.method === "turn/start"), false);
+  rpc.releaseInventory();
+  assert.equal((await response).text, "Synthetic research complete");
+  assert.equal(rpc.calls.filter(call => call.method === "mcpServerStatus/list" && call.params.threadId === service.threadId).length, 1);
+});
+
+test("opening the current startup thread for history hydration does not cancel its safe automatic fallback", async t => {
+  const { service, rpc } = await fixture(t, { deferFullInventory: true, fullInventoryError: true });
+  await service.prepare();
+  await until(() => typeof rpc.releaseInventory === "function");
+  const sourceId = service.threadId;
+  const epoch = service.sessionIntentEpoch;
+  await service.openSession(sourceId);
+  assert.equal(service.sessionIntentEpoch, epoch);
+  rpc.releaseInventory();
+  await waitForChatPreparation(service);
+  assert.equal(service.status().chatReadiness.state, "ready");
+  assert.equal(service.status().researchMode.kind, "restricted");
+  assert.equal(service.capabilities().chatReadiness.replacement.previousThreadId, sourceId);
+  assert.equal(rpc.calls.some(call => call.method === "thread/resume" || call.method === "turn/start"), false);
+});
+
+test("an idle runtime exit publishes a terminal unavailable state instead of a ready or endlessly queued conversation", async t => {
+  const { service, rpc } = await fixture(t);
+  const publications = [];
+  service.onCapabilities = snapshot => publications.push(snapshot);
+  await service.prepare();
+  await waitForChatPreparation(service);
+  rpc.options.onExit(new Error("synthetic disconnected"));
+  const beforeReads = rpc.calls.length;
+  assert.equal(service.status().chatReadiness.state, "unavailable");
+  assert.equal(service.status().chatReadiness.canQueue, false);
+  assert.equal(publications.at(-1).chatReadiness.state, "unavailable");
+  assert.equal(service.capabilities().ready, false);
+  await service.listSessions();
+  assert.equal(rpc.calls.length, beforeReads, "status and local session browsing do not restart the runtime");
+});
+
+test("a fallback finishing persistence after a user switch preserves both records without reclaiming selection", async t => {
+  const { service, rpc, store } = await fixture(t);
+  await service.prepare();
+  await waitForChatPreparation(service);
+  const originalId = service.threadId;
+  const publications = [];
+  service.onCapabilities = snapshot => publications.push(snapshot);
+  let releaseStorage;
+  let replacementId;
+  const originalSet = store.set.bind(store);
+  store.set = async (key, value) => {
+    await originalSet(key, value);
+    if (key === "codexWorkspaceThread" && value?.toolMode === "restricted" && !replacementId) {
+      replacementId = value.threadId;
+      await new Promise(resolve => { releaseStorage = resolve; });
+    }
+  };
+  rpc.fixture.fullInventoryError = true;
+  const creating = service.createSession();
+  await until(() => typeof releaseStorage === "function");
+  rpc.fixture.fullInventoryError = false;
+  await service.switchSession(originalId);
+  releaseStorage();
+  const created = await creating;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(created.id, replacementId);
+  assert.equal(service.threadId, originalId);
+  assert.equal(service.capabilities().chatReadiness.replacement, undefined);
+  const registry = await store.get("codexWorkspaceThreadRegistry");
+  assert.equal(registry.threads.find(x => x.threadId === replacementId).toolMode, "restricted");
+  assert.equal(registry.threads.find(x => x.threadId === originalId).toolMode, "full");
+  assert.equal(publications.some(x => x.chatReadiness.replacement?.threadId === replacementId), false);
+  assert.equal(rpc.calls.some(call => call.method === "turn/start"), false);
+});
+
 test("a global installed-App outage starts a separately verified restricted conversation without opening tools", async t => {
   const { service, rpc, store } = await fixture(t, { globalInstalledError: true });
   await service.prepare();
@@ -178,6 +319,8 @@ test("restricted research keeps native Skill and web instructions but omits App 
   const result = await research(service, "$local-research $research-app 请查阅网页并用本地文件解释研究框架");
   assert.equal(result.text, "Synthetic research complete");
   const turn = rpc.calls.find(call => call.method === "turn/start");
+  assert.equal(turn.params.model, "gpt-6.1-sol");
+  assert.equal(turn.params.effort, "xhigh");
   assert.ok(turn.params.input.some(item => item.type === "skill" && item.name === "local-research"));
   assert.equal(turn.params.input.some(item => item.type === "mention" || String(item.path ?? "").startsWith("app://")), false);
   assert.ok(turn.params.input.some(item => item.type === "text" && item.text.includes("网页")));
@@ -231,6 +374,21 @@ async function research(service, task = "讨论研究方法") {
   return service.analyze({ portfolio: null, run, task });
 }
 
+async function until(predicate) {
+  // An iteration count can elapse before the fixture's async filesystem
+  // reads complete under parallel load. Bound the wait by elapsed time.
+  const deadline = performance.now() + 5000;
+  do {
+    if (predicate()) return;
+    await new Promise(resolve => setTimeout(resolve, 5));
+  } while (performance.now() < deadline);
+  assert.fail("synthetic preparation did not settle");
+}
+
+async function waitForChatPreparation(service) {
+  await until(() => service.status().chatReadiness.state !== "preparing");
+}
+
 function assertRestrictedConfig(config) {
   assert.deepEqual(config.features, { apps: false, plugins: false, remote_plugin: false });
   assert.equal(config.apps._default.enabled, false);
@@ -276,12 +434,21 @@ class RestrictedResearchRpc {
   dispose() { this.ready = false; this.loaded.clear(); }
   async request(method, params = {}) {
     this.calls.push({ method, params: structuredClone(params) });
+    if (method === "model/list") return { data: [{
+      id: "gpt-6.1-sol", model: "gpt-6.1-sol", hidden: false,
+      supportedReasoningEfforts: [{ reasoningEffort: "xhigh" }],
+    }], nextCursor: null };
     const restricted = this.configs.get(params.threadId)?.features?.apps === false;
-    if (method === "config/read") return { config: {
+    if (method === "config/read") {
+      if (this.fixture.deferConfig) {
+        this.fixture.deferConfig = false;
+        await new Promise(resolve => { this.releaseConfig = resolve; });
+      }
+      return { config: {
       apps: { _default: { enabled: true }, "research-app": { enabled: true } },
       mcp_servers: { broker_data: { url: "https://mcp.longbridge.com/v2", enabled: true, tool_timeout_sec: null } },
       plugins: { "synthetic@local": { enabled: true, mcp_servers: { bundled: { enabled: true, command: "synthetic-only" } } } },
-    } };
+    } }; }
     if (method === "app/installed") {
       if (!params.threadId && this.fixture.globalInstalledError) throw new Error("Synthetic installed-App service unavailable");
       if (!params.threadId) return { apps: [] };
@@ -316,6 +483,10 @@ class RestrictedResearchRpc {
     if (method === "app/list") return { data: [{ id: "research-app", name: "Research App", description: "Synthetic research",
       isAccessible: true, isEnabled: true }], nextCursor: null };
     if (method === "mcpServerStatus/list") {
+      if (!restricted && params.threadId && this.fixture.deferFullInventory) {
+        this.fixture.deferFullInventory = false;
+        await new Promise(resolve => { this.releaseInventory = resolve; });
+      }
       if (!restricted && params.threadId && this.fixture.fullInventoryError) throw new Error("Synthetic full catalog unavailable");
       if (restricted) {
         const fault = this.fixture.restrictedInventoryFault;

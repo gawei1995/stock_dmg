@@ -57,6 +57,7 @@
     snapshotUpdateSequence: -1,
     snapshotLoading: false,
     workspaceRequestToken: 0,
+    cycleIntent: 0,
     snapshotLoaded: false,
     snapshotReadError: null,
     snapshotLoadedAt: null,
@@ -335,15 +336,7 @@
     window.addEventListener("cockpit:learning-proposal-opened", (event) => {
       void openLearningProposal(event.detail);
     });
-    window.addEventListener("cockpit:research-open-review", (event) => {
-      const id = event.detail?.cycleId;
-      if (!id) return;
-      state.activeTab = "cycles";
-      void setWorkspace("review").then(() => {
-        if (state.snapshot.cycles.some((item) => cycleId(item) === id)) selectCycle(id);
-        else showNotice("该周期当前不可用，请核对账户与复盘记录。", "error");
-      });
-    });
+    window.addEventListener("cockpit:research-open-review", event => openLinkedCycle(event.detail));
 
     elements.newCycle?.addEventListener("click", () => showCycleCreate());
     elements.cycleCreateOpen?.addEventListener("click", () => showCycleCreate());
@@ -463,6 +456,23 @@
     return { mode: "cockpit", tab: state.activeTab };
   }
 
+  async function openLinkedCycle({ cycleId: id, accountScopeId } = {}) {
+    if (!id || !accountScopeId) return;
+    const intent = ++state.cycleIntent;
+    const request = state.workspaceRequestToken + 1;
+    state.activeTab = "cycles";
+    const opened = await setWorkspace("review");
+    // A late read, failed refresh, or account switch must never revive the
+    // previous account's selection or override the user's latest navigation.
+    if (!opened || request !== state.workspaceRequestToken || intent !== state.cycleIntent
+        || state.mode !== "review" || state.activeTab !== "cycles"
+        || state.snapshotLoading || state.snapshotReadError || !state.snapshotLoaded) return;
+    const match = state.accountScopeId === accountScopeId && state.snapshot.cycles.find(item =>
+      cycleId(item) === id && item.brokerLinks?.accountScopeId === accountScopeId && item.status !== "cancelled");
+    if (match) selectCycle(id);
+    else showNotice("该周期当前不可用，请核对账户与复盘记录。", "error");
+  }
+
   function applyRoute({ initial = false } = {}) {
     const route = routeFromHash();
     if (/^#\/review\/(rules|governance)$/.test(window.location.hash)) replaceHash("#/review/tests");
@@ -480,11 +490,10 @@
       await api.workspace.setMode(nextMode);
       if (workspaceRequestToken !== state.workspaceRequestToken) return;
     } catch (error) {
-      if (nextMode === "review" && workspaceRequestToken === state.workspaceRequestToken) {
-        showNotice(error.message || "无法切换到复盘工作区。", "error");
-        if (!fromRoute) replaceHash("#/cockpit");
-        return;
-      }
+      if (workspaceRequestToken !== state.workspaceRequestToken) return;
+      showNotice(error.message || "无法切换工作区。", "error");
+      if (!fromRoute) replaceHash(state.mode === "review" ? `#/review/${state.activeTab}` : "#/cockpit");
+      return;
     }
 
     state.mode = nextMode;
@@ -500,10 +509,13 @@
       if (state.activeTab !== "research") await loadSnapshot();
     } else if (updateHash) {
       replaceHash("#/cockpit");
+      window.dispatchEvent(new CustomEvent("cockpit:review-tab-changed", { detail: { tab: state.activeTab, mode: state.mode } }));
     }
+    return true;
   }
 
   function setReviewTab(value, { updateHash = true } = {}) {
+    state.cycleIntent++;
     const next = ["rules", "governance"].includes(value) ? "tests" : REVIEW_TABS.has(value) ? value : "cycles";
     const previous = state.activeTab;
     state.activeTab = next;

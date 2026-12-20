@@ -129,7 +129,9 @@ export function isUsTradingDay(date) {
 
 export function usMarketHolidays(year) {
   const values = [
-    observedFixedHoliday(year, 1, 1),
+    // NYSE Rule 7.2 keeps the preceding year-end session when Jan 1 falls
+    // on Saturday. See https://www.nyse.com/trade/hours-calendars (2028).
+    utcDate(formatDate(year, 1, 1)).getUTCDay() === 6 ? null : observedFixedHoliday(year, 1, 1),
     nthWeekday(year, 1, 1, 3),
     nthWeekday(year, 2, 1, 3),
     addDays(easterSunday(year), -2),
@@ -149,12 +151,9 @@ export function usCloseMinute(date) {
   const thanksgiving = nthWeekday(year, 11, 4, 4);
   const blackFriday = addDays(thanksgiving, 1);
   const christmasEve = `${year}-12-24`;
-  const independenceObserved = observedFixedHoliday(year, 7, 4);
-  let priorIndependenceTradingDay = addDays(independenceObserved, -1);
-  while (!isUsTradingDay(priorIndependenceTradingDay)) {
-    priorIndependenceTradingDay = addDays(priorIndependenceTradingDay, -1);
-  }
-  return [blackFriday, christmasEve, priorIndependenceTradingDay].includes(date)
+  // July 3 only when it is a trading day. The early close does not roll
+  // back to July 2 when July 3 is closed (NYSE 2026–2028 calendar above).
+  return [blackFriday, christmasEve, `${year}-07-03`].includes(date)
     ? 13 * 60
     : MARKET_SESSION.US.closeMinute;
 }

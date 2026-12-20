@@ -28,15 +28,19 @@ import {
 } from "./src/security/trusted-backup-bundle.mjs";
 import { assessArchiveBackupCapacity } from "./src/security/archive-backup-capacity.mjs";
 import {
+  DEFAULT_TV_URL,
   isAllowedAuthPopup,
   normalizeSafeExternalUrl,
   isTradingViewUrl,
+  tradingViewChartUrl,
 } from "./src/security/navigation.mjs";
 import {
   LongbridgeClient,
   classifyLongbridgeError,
 } from "./src/mcp/longbridge-client.mjs";
 import { createProxyAwareFetch } from "./src/mcp/proxy-aware-fetch.mjs";
+import { createMarketOverviewService, marketOverviewCsvTemplate } from "./src/data/market-overview.mjs";
+import { attachOverview, brokerSnapshotKey, resolveOverview } from "./src/engine/overview-context.mjs";
 import { PortfolioService } from "./src/data/portfolio-service.mjs";
 import { IbkrClient, normalizeGatewayConfig } from "./src/brokers/ibkr-client.mjs";
 import { findTwsApplication } from "./src/brokers/tws-application.mjs";
@@ -137,7 +141,6 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rendererPath = path.join(__dirname, "renderer", "index.html");
-const DEFAULT_TV_URL = "https://www.tradingview.com/chart/";
 const MARKET_HISTORY_STORE_KEY = "marketHistoryCacheV1";
 const MARKET_HISTORY_STORE_FILE = "market-history.bin";
 const PORTFOLIO_SNAPSHOT_STORE_FILE = "portfolio-snapshots.bin";
@@ -160,6 +163,7 @@ let portfolioSnapshotDataStore;
 let technicalRadarDataStore;
 let longbridge;
 let portfolioService;
+let marketOverview;
 let ibkr;
 let portfolioSnapshotStore;
 let technicalRadarStore;
@@ -183,6 +187,8 @@ let reviewStore;
 let reviewCycleStore;
 let portfolio;
 const longbridgeAuthorizationLifecycle = new AuthorizationGenerationGate();
+let longbridgeSync = null;
+let longbridgeSyncError = null;
 const reviewSnapshotPublisher = createScopedSnapshotPublisher({
   getIdentity: () => ({ accountScopeId: currentPortfolioLedgerScopeId(), generation: longbridgeAuthorizationLifecycle.capture() }),
   readSnapshot: () => portfolioSnapshotLedgerStatus(),
@@ -394,6 +400,7 @@ app.whenReady().then(async () => {
   portfolio = await portfolioService.cachedPortfolio();
   ibkr = new IbkrClient({ store: secureStore, onUpdate: () => publishBrokerViews() });
   await ibkr.initialize();
+  marketOverview = createMarketOverviewService({ longbridge, ibkr });
   const codexPath = await resolveCodexExecutable();
   const bundledReviewSkillsDirectory = app.isPackaged
     ? path.join(process.resourcesPath, "trading-agent-skills")
@@ -456,7 +463,7 @@ app.whenReady().then(async () => {
 
   if (await longbridge.hasSavedAuthorization()) {
     try {
-      await longbridge.connect({ interactive: false });
+      await connectLongbridgeForHost({ interactive: false });
       const fresh = await refreshPortfolioFromLongbridge();
       publishRefreshedPortfolio(fresh, { scheduleEvidence: true });
     } catch (error) {
@@ -818,6 +825,23 @@ function registerIpc() {
     return { ok: true, open: systemHealthOpen };
   });
 
+  ipcMain.handle("overview:read", (event) => {
+    assertTrustedSender(event);
+    return { snapshot: marketOverview.read(), template: marketOverviewCsvTemplate() };
+  });
+  ipcMain.handle("overview:refresh", async (event, provider) => {
+    assertTrustedSender(event);
+    assertTrustedRestoreIdle();
+    if (!["ibkr", "longbridge"].includes(provider)) throw new Error("请选择可用行情来源。");
+    return marketOverview.refresh(provider);
+  });
+  ipcMain.handle("overview:import", (event, text) => {
+    assertTrustedSender(event);
+    assertTrustedRestoreIdle();
+    if (typeof text !== "string" || text.length > 32_768) throw new Error("仅接受 32 KB 以内的行情文本。");
+    return marketOverview.importCsv(text);
+  });
+
   ipcMain.handle("brokers:snapshot", async (event) => {
     assertTrustedSender(event);
     return brokerUiSnapshot();
@@ -825,7 +849,14 @@ function registerIpc() {
   ipcMain.handle("ibkr:configure", async (event, request) => {
     assertTrustedSender(event);
     assertTrustedRestoreIdle();
-    await ibkr.configure(request);
+    const generation = ibkr.generation;
+    try { await ibkr.configure(request); }
+    finally {
+      if (ibkr.generation !== generation) {
+        marketOverview.clear("ibkr");
+        safeSend("cockpit:overview-reset", "ibkr");
+      }
+    }
     return brokerUiSnapshot();
   });
   ipcMain.handle("ibkr:discover", async (event) => {
@@ -851,6 +882,9 @@ function registerIpc() {
     const jobs = [];
     if (scope !== "ibkr") jobs.push((async () => {
       try {
+        if (longbridge.connecting && !longbridge.connected) {
+          return { broker: "longbridge", ok: false, error: "长桥正在连接，请等待只读权限核验完成。" };
+        }
         if (!longbridge.connected) throw new Error("长桥未连接，请先完成只读授权。");
         const fresh = await refreshPortfolioFromLongbridge();
         publishRefreshedPortfolio(fresh, { scheduleEvidence: true });
@@ -918,7 +952,7 @@ function registerIpc() {
 
   ipcMain.handle("workspace:set-mode", async (event, request) => {
     assertTrustedSender(event);
-    const mode = request?.mode === "review" ? "review" : "cockpit";
+    const mode = ["review", "overview"].includes(request?.mode) ? request.mode : "cockpit";
     workspaceMode = mode;
     tvView?.setVisible?.(mode === "cockpit" && !systemHealthOpen);
     if (mode === "cockpit") requestTvBounds();
@@ -1703,9 +1737,9 @@ function registerIpc() {
   ipcMain.handle("agent:capabilities", async (event) => {
     assertTrustedSender(event);
     assertTrustedRestoreIdle();
-    // Preserve structured repair advice when preparation fails. This read
-    // never turns a failed guard into readiness or starts a model request.
-    await codexAnalysis.prepare().catch(() => {});
+    // Reading status must not start/restart the service or wait behind a slow
+    // connector. Startup and explicit repair own preparation; their capability
+    // events update the UI, including any terminal failure.
     return codexAnalysis.capabilities();
   });
 
@@ -1834,7 +1868,7 @@ function registerIpc() {
         safeSend("cockpit:portfolio", null);
         await rotatePortfolioLedgerScope();
       }
-      await longbridge.connect({ interactive: true });
+      await connectLongbridgeForHost({ interactive: true });
     } catch (error) {
       if (!isStaleLongbridgeAuthorizationError(error)) {
         markCurrentPortfolioStale(`长桥连接失败：${safeError(error)}`);
@@ -1957,6 +1991,9 @@ function registerIpc() {
     if (!["review", "chat"].includes(scope) && !requestedPortfolio) {
       throw new Error("请先为当前账户范围至少同步一次真实持仓。");
     }
+    const overview = request?.overview == null ? null : resolveOverview({
+      reference: request.overview, scope, portfolio: requestedPortfolio, researchThesisId, service: marketOverview,
+    });
     const requestStartedAt = Date.now();
     const agentAuthorizationGeneration = longbridgeAuthorizationLifecycle.capture();
     let agentPortfolioScopeId = currentPortfolioLedgerScopeId();
@@ -2012,7 +2049,7 @@ function registerIpc() {
         text: task,
       });
       let analysisPortfolio = requestedPortfolio ? withPortfolioFreshness(requestedPortfolio) : null;
-      if (!["review", "chat"].includes(scope) && !multiBrokerAnalysis && !analysisPortfolio.freshness.freshForSizing) {
+      if (!["review", "chat"].includes(scope) && !overview && !multiBrokerAnalysis && !analysisPortfolio.freshness.freshForSizing) {
         publishPortfolioForAuthorization(analysisPortfolio, {
           authorizationGeneration: agentAuthorizationGeneration,
           scopeId: agentPortfolioScopeId,
@@ -2158,7 +2195,7 @@ function registerIpc() {
         }
       } else {
         const technicalRadar = scope === "portfolio"
-          ? await technicalRadarForPortfolioAnalysis(analysisPortfolio, agentPortfolioScopeId).catch(() => null)
+          ? await technicalRadarForPortfolioAnalysis(analysisPortfolio).catch(() => null)
           : null;
         const technicalLinkage = ["position", "candidate"].includes(scope) && symbol
           ? await technicalLinkageStore.get(symbol).catch(() => null)
@@ -2226,6 +2263,7 @@ function registerIpc() {
       const evidenceMs = Date.now() - evidenceStartedAt;
       if (!["review", "chat"].includes(scope)) {
         localRun.context.brokerScope = requestedBrokerScope;
+        localRun.context.brokerSnapshotKey = analysisPortfolio.snapshotKey ?? null;
         localRun.context.brokerAccounts = (analysisPortfolio.brokerAccounts ?? []).map((a) => ({
           broker: a.broker, label: a.accountLabel, scopeId: a.scopeId, syncedAt: a.syncedAt,
           netAssetsUsd: a.netAssets, cashUsd: a.totalCash, buyingPowerUsd: a.buyPower,
@@ -2248,14 +2286,32 @@ function registerIpc() {
           }
         }
       }
+      if (overview) {
+        // Recheck after asynchronous radar/evidence preparation. The user
+        // explicitly reviewed this exact pair, so never silently replace it.
+        resolveOverview({ reference: request.overview, scope, researchThesisId, service: marketOverview,
+          portfolio: scope === "chat" ? null : brokerUiSnapshot().views[requestedBrokerScope] });
+        if (overview.market) attachOverview(localRun, overview);
+      }
       safeSend("cockpit:agent-stream", {
         kind: "evidence_ready",
         threadId,
         operationId,
-        message: scope === "chat" ? "自由研究请求已准备，Codex 正在回应；本轮未自动读取账户或行情。" : `只读证据已就绪 · ${evidenceMs}ms；Codex 正在组织结论`,
+        message: overview?.market ? (scope === "chat" ? "已附上盘面，本轮未附加持仓。" : "已附上选定的盘面和组合快照。") : scope === "chat" ? "自由研究请求已准备，Codex 正在回应；本轮未自动读取账户或行情。" : `只读证据已就绪 · ${evidenceMs}ms；Codex 正在组织结论`,
       });
       const codexStartedAt = Date.now();
       const modelAnalysis = await codexAnalysis.analyze({
+        assertBeforeSend: () => {
+          if (scope !== "chat" && requestedBrokerScope !== "ibkr") {
+            longbridgeAuthorizationLifecycle.assertCurrent(agentAuthorizationGeneration);
+            if (agentPortfolioScopeId !== currentPortfolioLedgerScopeId()) throw stalePortfolioAccountScopeError();
+          }
+          if (scope !== "chat" && multiBrokerAnalysis && ibkrGeneration !== ibkr.generation) {
+            throw new Error("IBKR 账户配置已变化，本轮未发送。");
+          }
+          if (overview) resolveOverview({ reference: request.overview, scope, researchThesisId,
+            service: marketOverview, portfolio: scope === "chat" ? null : brokerUiSnapshot().views[requestedBrokerScope] });
+        },
         portfolio: analysisPortfolio,
         run: localRun,
         task,
@@ -2577,12 +2633,8 @@ function registerIpc() {
   });
   ipcMain.handle("tv:load-symbol", async (event, tvSymbol) => {
     assertTrustedSender(event);
-    const symbol = String(tvSymbol ?? "").toUpperCase();
-    if (!/^[A-Z0-9._:-]{1,40}$/.test(symbol)) throw new Error("TradingView symbol 无效。");
-    const current = tvView.webContents.getURL();
-    const target = new URL(isTradingViewUrl(current) ? current : DEFAULT_TV_URL);
-    target.searchParams.set("symbol", symbol);
-    await tvView.webContents.loadURL(target.toString());
+    const target = tradingViewChartUrl(tvView.webContents.getURL(), tvSymbol);
+    await tvView.webContents.loadURL(target);
     return { ok: true };
   });
 }
@@ -3055,10 +3107,36 @@ const PORTFOLIO_LEDGER_ACCOUNT_REF = "aggregate";
 const PORTFOLIO_LEDGER_TIMEZONE = "America/New_York";
 const MAX_PORTFOLIO_BOUNDARY_DISTANCE_MS = 5 * 24 * 60 * 60 * 1000;
 
+async function connectLongbridgeForHost(options) {
+  const connecting = longbridge.connect(options);
+  publishBrokerViews();
+  try {
+    return await connecting;
+  } finally {
+    publishBrokerViews();
+  }
+}
+
+function longbridgeRefreshNotice(error) {
+  if (["LONGBRIDGE_BALANCE_EMPTY", "LONGBRIDGE_BALANCE_FORMAT", "LONGBRIDGE_REFRESH_TIMEOUT"].includes(error?.code)) {
+    return error.message;
+  }
+  const classification = classifyLongbridgeError(error);
+  if (classification.kind === "timeout") return "长桥查询超时，持仓未更新，请稍后刷新。";
+  if (classification.kind === "auth" || classification.reauth) return "长桥需要重新授权，持仓未更新。";
+  if (classification.kind === "permission") return "长桥读取权限不足，持仓未更新。";
+  if (classification.kind === "transport") return "长桥连接中断，持仓未更新。";
+  return "长桥持仓同步失败，请核对连接和账户状态后刷新。";
+}
+
 function refreshPortfolioFromLongbridge({
   authorizationGeneration = longbridgeAuthorizationLifecycle.capture(),
 } = {}) {
-  return longbridgeAuthorizationLifecycle.track(authorizationGeneration, async () => {
+  longbridgeAuthorizationLifecycle.assertCurrent(authorizationGeneration);
+  if (longbridgeSync?.generation === authorizationGeneration) return longbridgeSync.promise;
+  const sync = { generation: authorizationGeneration };
+  longbridgeSyncError = null;
+  sync.promise = longbridgeAuthorizationLifecycle.track(authorizationGeneration, async () => {
     const next = await portfolioService.refresh({
       commitGuard: () => longbridgeAuthorizationLifecycle.isCurrent(authorizationGeneration),
     });
@@ -3070,7 +3148,20 @@ function refreshPortfolioFromLongbridge({
       scopeId: currentPortfolioLedgerScopeId(),
     });
     return next;
+  }).catch((error) => {
+    if (longbridgeSync === sync && longbridgeAuthorizationLifecycle.isCurrent(authorizationGeneration)) {
+      longbridgeSyncError = longbridgeRefreshNotice(error);
+    }
+    throw error;
+  }).finally(() => {
+    if (longbridgeSync === sync) {
+      longbridgeSync = null;
+      publishBrokerViews();
+    }
   });
+  longbridgeSync = sync;
+  publishBrokerViews();
+  return sync.promise;
 }
 
 async function activatePortfolioLedgerScope(value, {
@@ -3348,20 +3439,23 @@ async function validateTrustedBackupPayload({ name, payload }) {
   return { document: value };
 }
 
-async function technicalRadarForPortfolioAnalysis(value, capturedLongbridgeScopeId) {
-  // Bind the read to the sent portfolio, not the currently visible account or
-  // a later scope switch. IBKR/combined views may reuse matching market facts,
-  // but the evidence builder must label that as a partial reference batch.
+async function technicalRadarForPortfolioAnalysis(value) {
+  // This ledger is Longbridge-only. The global ledger pointer is not consent
+  // to read it for an IBKR view, a missing leg or an unidentified account.
+  if (!technicalRadarStore || !value || !["longbridge", "all"].includes(value.brokerScope ?? "longbridge")
+    || value.missingBrokers?.includes("longbridge")) return null;
+  const identity = value.accountScopeIdentity;
+  if (identity?.broker && identity.broker !== "longbridge"
+    || identity?.status && identity.status !== "verified") return null;
   const accounts = Array.isArray(value?.brokerAccounts) ? value.brokerAccounts : [];
-  const longbridgeOnly = value?.brokerScope !== "ibkr"
-    && !accounts.some((account) => account.broker !== "longbridge");
-  const accountScopeId = longbridgeOnly
-    ? value?.accountScopeIdentity?.scopeId
-      ?? accounts.find((account) => account.broker === "longbridge")?.scopeId
-      ?? capturedLongbridgeScopeId
-    : capturedLongbridgeScopeId;
-  if (!technicalRadarStore || !accountScopeId) return null;
-  return technicalRadarStore.latest({ accountScopeId });
+  const selected = accounts.filter(account => account?.broker === "longbridge");
+  if ((accounts.length || value.brokerScope === "all") && selected.length !== 1) return null;
+  if (value.brokerScope !== "all" && accounts.length !== selected.length) return null;
+  const accountScopeId = selected.length ? selected[0].scopeId : identity?.scopeId;
+  if (typeof accountScopeId !== "string" || !accountScopeId.trim()
+    || identity?.scopeId && identity.scopeId !== accountScopeId) return null;
+  const batch = await technicalRadarStore.latest({ accountScopeId });
+  return batch?.accountScopeId === accountScopeId ? batch : null;
 }
 
 async function technicalRadarUiSnapshot({ running = Boolean(technicalRadarRunPromise) } = {}) {
@@ -3800,6 +3894,10 @@ function assertReviewAccountOperation({ scopeId, authorizationGeneration }) {
 
 function invalidateLongbridgeAuthorizationLifecycle() {
   const generation = longbridgeAuthorizationLifecycle.advance();
+  longbridgeSync = null;
+  longbridgeSyncError = null;
+  marketOverview?.clear("longbridge");
+  safeSend("cockpit:overview-reset", "longbridge");
   // A result computed for the previous account must never be delivered as if
   // it belonged to the replacement authorization. Abort active analysis as
   // well as rejecting its later portfolio publish checkpoints.
@@ -3973,7 +4071,7 @@ async function reconnectLongbridgeForSnapshotCapture(now = new Date()) {
   if (!decision.shouldAttempt) return false;
 
   try {
-    await longbridge.connect({ interactive: false });
+    await connectLongbridgeForHost({ interactive: false });
     portfolioSnapshotReconnectRuntime = recordSnapshotReconnectOutcome(
       portfolioSnapshotReconnectRuntime,
       {
@@ -5479,8 +5577,18 @@ async function readSystemHealthSnapshot() {
 }
 
 function brokerUiSnapshot() {
-  return { views: buildBrokerViews({ longbridge: portfolio, ibkr: ibkr?.portfolio,
-    ibkrEnabled: ibkr?.config.enabled }), ibkr: ibkr?.status() ?? null };
+  const views = buildBrokerViews({ longbridge: portfolio, ibkr: ibkr?.portfolio,
+    ibkrEnabled: ibkr?.config.enabled });
+  for (const view of Object.values(views)) if (view) view.snapshotKey = brokerSnapshotKey(view);
+  return {
+    views, ibkr: ibkr?.status() ?? null,
+    longbridge: {
+      connected: Boolean(longbridge?.connected),
+      connecting: Boolean(longbridge?.connecting && !longbridge.connected),
+      syncing: Boolean(longbridgeSync),
+      error: longbridgeSyncError,
+    },
+  };
 }
 
 function publishBrokerViews() {

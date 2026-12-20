@@ -1,0 +1,200 @@
+{
+  "schemaVersion": 1,
+  "dateLocal": "2026-11-24",
+  "objective": "修复兼容、API、系统状态分级及沟通前受限流程，使普通交流不必处理内部工具细节",
+  "status": "verified_local_build_ready_for_user_self_installation",
+  "version": "0.24.15",
+  "gitHeadAtFreeze": "a0160a1",
+  "committedOrPushed": false,
+  "published": false,
+  "installedByAgent": false,
+  "installedVersionObservedAfterBuild": "0.24.14",
+  "requirements": [
+    {
+      "id": "longbridge_compatibility",
+      "result": "passed_contract_and_packaged_source_checks",
+      "behavior": "Two exact official HTTPS authorization endpoints; fixed callback/connection/verification races; v2, scopes 6/10, issuer and generation protections retained.",
+      "evidence": [
+        "desktop/tests/longbridge-oauth-compat.test.mjs",
+        "desktop/tests/oauth-issuer-security.test.mjs",
+        "desktop/tests/mcp-security.test.mjs"
+      ],
+      "limit": "Actual private OAuth/account flow not performed."
+    },
+    {
+      "id": "api_integrity_and_lifecycle",
+      "result": "passed",
+      "behavior": "Strict history completeness, bounded complete App/MCP pagination including valid empty App pages, failed-start cleanup, asynchronous pipe-error handling and old-generation isolation; no model request replay.",
+      "evidence": [
+        "desktop/tests/codex-turn-history.test.mjs",
+        "desktop/tests/codex-app-catalog.test.mjs",
+        "desktop/tests/codex-catalog-budget.test.mjs",
+        "desktop/tests/codex-rpc-lifecycle.test.mjs"
+      ]
+    },
+    {
+      "id": "conversation_preparation",
+      "result": "passed",
+      "behavior": "Default free chat, editable input during live preparation, one cancellable queued message, automatic independently verified fallback only for fresh empty conversations, exact thread/intent binding, one-shot replacement and stale list/open protection.",
+      "evidence": [
+        "desktop/tests/restricted-research-session.test.mjs",
+        "desktop/tests/queued-chat-renderer.test.mjs",
+        "desktop/tests/health-ui-smoke.cjs"
+      ],
+      "limit": "Existing full transcripts are preserved and never silently moved or hot-reconfigured."
+    },
+    {
+      "id": "status_and_communication",
+      "result": "passed",
+      "behavior": "Ordinary Chinese availability, optional-source problems scoped locally, technical details collapsed in system status, genuine save/safety/blocked failures retained, reconnect progress translated without claiming response speed fixed.",
+      "evidence": [
+        "desktop/tests/system-health.test.mjs",
+        "desktop/tests/renderer-stability.test.mjs",
+        "desktop/tests/agent-progress-renderer.test.mjs",
+        "desktop/tests/health-ui.test.mjs",
+        "pre-release.json"
+      ]
+    },
+    {
+      "id": "safety_and_existing_product",
+      "result": "passed",
+      "behavior": "Brokerage transaction protection, native TV boundaries, one harness, system-proxy opt-out and user settings/history preserved; fresh full-mode turns still check newly exposed write capabilities.",
+      "evidence": [
+        "desktop/tests/codex-workspace.test.mjs",
+        "desktop/tests/read-only-guard-recovery.test.mjs",
+        "desktop/tests/agent-capabilities-host.test.mjs",
+        "release_gate"
+      ]
+    },
+    {
+      "id": "deliverable",
+      "result": "passed",
+      "behavior": "One final arm64 DMG/ZIP with exact source, manifest, frozen app and shared input evidence; all prior protected entries unchanged.",
+      "evidence": [
+        "release_gate",
+        "frozen_source",
+        "shared_input_evidence"
+      ]
+    }
+  ],
+  "verification": {
+    "preRelease": "pre-release.json",
+    "initialDevelopmentFull": {
+      "tests": 1456,
+      "passed": 1451,
+      "failed": 5,
+      "status": "failures_preserved_and_resolved"
+    },
+    "affectedBackend": {
+      "tests": 294,
+      "passed": 294,
+      "failed": 0
+    },
+    "affectedRenderer": {
+      "tests": 107,
+      "passed": 107,
+      "failed": 0
+    },
+    "finalReleaseGate": {
+      "manifest": "desktop/release/verification-0.24.15-2026-11-23T18-11-49-579Z.json",
+      "status": "verified_local_build",
+      "version": "0.24.15",
+      "createdAt": "2026-11-23T18:13:22.440Z",
+      "inputHash": "e7143d466ce29f416e986b8b41eaadf4c25752c78efeb6ee835f3f732a323d27",
+      "sourceFiles": 225,
+      "bundledSkillFiles": 8,
+      "checks": 18,
+      "allChecksPassed": true,
+      "runtimeModules": 81,
+      "lockSha256": "6c159a98803e0475e6abc1d6e883d2e4caf19bd6f4f5dc32e18520376eb42b83",
+      "audit": {
+        "info": 0,
+        "low": 0,
+        "moderate": 0,
+        "high": 0,
+        "critical": 0,
+        "total": 0
+      },
+      "artifacts": [
+        {
+          "path": "release/mac-arm64/交易驾驶舱.app",
+          "type": "app_bundle",
+          "treeHash": "7631d50ba50a1c082c3a0f8dc3a44cde492f7bbf0276ca472b438b7464d4db5d",
+          "fileCount": 281
+        },
+        {
+          "path": "release/交易驾驶舱-0.24.15-arm64-mac.zip",
+          "type": "zip",
+          "bytes": 124166372,
+          "sha256": "e31e8036cd722eda1c8c3d5880aa08e40b26400ce4845b0932aa6125d904a151"
+        },
+        {
+          "path": "release/交易驾驶舱-0.24.15-arm64.dmg",
+          "type": "dmg",
+          "bytes": 124929161,
+          "sha256": "40a53b111745ce027a3eff9515be777ccc85a61712a59aa926c76ec33b603ef2"
+        }
+      ],
+      "unitTests": 1464,
+      "passedUnitTests": 1464,
+      "failedUnitTests": 0,
+      "completedRuns": 1,
+      "sourceUiGroups": 5,
+      "packagedUiGroups": 5
+    },
+    "computerUse": {
+      "passes": 1,
+      "result": "passed",
+      "scope": "synthetic renderer only",
+      "ordinaryChat": true,
+      "statusLocalImpact": true,
+      "detailsCollapsed": true,
+      "settingsAvailable": true,
+      "draftRetained": true,
+      "realModelMessagesSent": 0,
+      "fixtureExited": true
+    },
+    "realModelRequests": 0,
+    "realBrokerOrOAuthRequests": 0
+  },
+  "freeze": {
+    "baseline": "desktop/release/baselines/0.24.15-verified",
+    "sourceArchiveSha256": "9e76e221c349147a4a43731478d92e5de9319e000bde977d36cad5bd160b69d2",
+    "sourceArchiveFiles": 241,
+    "canonicalInputFiles": 233,
+    "contextMetadataFiles": 8,
+    "manifestSha256": "ca4f3e3b46e705d87291a28369a2f98a70950fb9df3f0baac22d6b489e390b1e",
+    "frozenAppTreeHash": "7631d50ba50a1c082c3a0f8dc3a44cde492f7bbf0276ca472b438b7464d4db5d",
+    "sourceStillMatchesManifest": true
+  },
+  "sharedInputEvidence": {
+    "directory": "desktop/audits/releases/0.24.15",
+    "archiveSha256": "5b2f86e90e251d750a3f2bf30554521b515b257b112f101d727947bbe69f1abb",
+    "archiveFiles": 233,
+    "archiveBytes": 1870852,
+    "verificationCommand": "python3 desktop/audits/releases/verify-evidence.py --directory desktop/audits/releases/0.24.15 --artifact-root desktop",
+    "verificationResult": "passed_archive_and_actual_DMG_ZIP_hashes",
+    "verificationRuns": 1
+  },
+  "preservation": {
+    "protectedPriorEntries": 894,
+    "changedEntries": 0,
+    "recordSha256": "04640055f57b2b3b61608baed1733dab198333c3f9b509d00a9fe435382724ab",
+    "installedApplicationReplaced": false
+  },
+  "privacy": {
+    "privateAccountDataPersisted": false,
+    "privateProfileOrCredentialsRead": false,
+    "existingUserRecordsModified": false,
+    "userSkillsModified": false,
+    "globalOrOsSettingsChanged": false,
+    "capabilityGuardsRelaxed": false
+  },
+  "remainingBoundaries": [
+    "User will install the new package; no installed-profile migration/live-service acceptance is claimed for 0.24.15.",
+    "Real Longbridge/TradingView OAuth and current IBKR account freshness are not verified by synthetic checks.",
+    "Upstream response latency remains unresolved; no zero-defect claim.",
+    "IBKR history/EOD/sizing, complete performance accounting and P1 data-source capabilities were not added.",
+    "No Developer ID signing or Apple notarization; trusted local build, not a public release."
+  ]
+}

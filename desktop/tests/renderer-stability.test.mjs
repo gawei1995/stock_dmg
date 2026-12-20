@@ -64,7 +64,9 @@ test("runtime storage degradation stays visible independently of broker connecti
   context.renderStorageHealth(degraded);
   context.renderStorageHealth(degraded);
   assert.equal(chip.hidden, false);
-  assert.match(chip.title, /review.bin.*STORAGE_WRITE_FAILED/);
+  assert.match(chip.textContent, /本机保存异常/);
+  assert.match(chip.title, /部分资料未能确认读取或保存.*系统状态/);
+  assert.doesNotMatch(chip.title, /review\.bin|STORAGE_WRITE_FAILED/);
   assert.equal(messages.length, 1, "repeated status messages must not repeat the same warning");
   context.renderStorageHealth(healthy);
   assert.equal(chip.hidden, true);
@@ -102,14 +104,14 @@ test("repeated portfolio refresh invalidations update one notice without weakeni
 
 test("a broker guard blocks launch with a visible explanation and clears only when the actual guard is ready", () => {
   let submitUpdates = 0;
-  const context = runFunctions(renderer, ["agentNetworkRuntimeView", "setCodexStatus"], {
+  const context = runFunctions(renderer, ["agentNetworkRuntimeView", "chatReadinessForStatus", "setCodexStatus"], {
     state: {}, elements: { codexBadge: { classList: { toggle() {} } }, agentAvailability: {} },
     updateAgentSubmitState: () => submitUpdates++, renderAgentSessions() {}, renderAgentNetworkPreferences() {},
   });
   context.setCodexStatus({ available: true, ready: true, readOnlyGuardReady: false });
   assert.equal(context.state.codexAvailable, false);
   assert.equal(context.elements.agentAvailability.hidden, false);
-  assert.match(context.elements.agentAvailability.textContent, /券商写工具只读隔离尚未通过/);
+  assert.match(context.elements.agentAvailability.textContent, /当前对话暂时无法发送/);
   assert.doesNotMatch(context.elements.codexBadge.title, /长桥/);
   context.setCodexStatus({ available: true, ready: true, readOnlyGuardReady: true });
   assert.equal(context.state.codexAvailable, true);

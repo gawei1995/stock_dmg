@@ -6,6 +6,7 @@ import {
   isSafeExternalUrl,
   isTradingViewUrl,
   normalizeSafeExternalUrl,
+  tradingViewChartUrl,
 } from "../src/security/navigation.mjs";
 
 test("TradingView navigation is exact-host allowlisted", () => {
@@ -13,6 +14,36 @@ test("TradingView navigation is exact-host allowlisted", () => {
   assert.equal(isTradingViewUrl("https://tradingview.com/chart/"), true);
   assert.equal(isTradingViewUrl("https://tradingview.com.evil.example/chart"), false);
   assert.equal(isTradingViewUrl("http://www.tradingview.com/chart/"), false);
+});
+
+test("chart jumps preserve the native layout and replace only its symbol", () => {
+  for (const path of ["/chart/", "/chart/Ab93_X-y", "/chart/Ab93_X-y/"]) {
+    const current = "https://cn.tradingview.com" + path + "?interval=60&symbol=SPY&symbol=QQQ#layout";
+    const target = new URL(tradingViewChartUrl(current, "nasdaq:msft"));
+    assert.equal(target.origin, "https://cn.tradingview.com");
+    assert.equal(target.pathname, path);
+    assert.equal(target.hash, "#layout");
+    assert.deepEqual([...target.searchParams], [["interval", "60"], ["symbol", "NASDAQ:MSFT"]]);
+  }
+});
+
+test("chart jumps from other pages discard unrelated paths, queries and fragments", () => {
+  for (const current of [
+    "https://www.tradingview.com/", "https://www.tradingview.com/markets/?region=us",
+    "https://cn.tradingview.com/accounts/signin/?next=other#login",
+    "https://tradingview.com/chart/SPY/some-public-idea/",
+    "https://tradingview.com.evil.example/chart/abc/", "http://www.tradingview.com/chart/abc/",
+    "https://user:secret@www.tradingview.com/chart/abc/", "https://tradingview.com:8443/chart/abc/",
+    "about:blank", "",
+  ]) {
+    assert.equal(tradingViewChartUrl(current, "spy"), "https://www.tradingview.com/chart/?symbol=SPY", current);
+  }
+});
+
+test("chart jumps reject invalid symbols before navigation", () => {
+  for (const symbol of [null, ["SPY"], "", "SPY&interval=1", "A".repeat(41), "https://example.org/"]) {
+    assert.throws(() => tradingViewChartUrl("https://www.tradingview.com/chart/", symbol), /symbol 无效/);
+  }
 });
 
 test("auth popups and external links remain HTTPS-only", () => {

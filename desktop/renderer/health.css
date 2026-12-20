@@ -57,3 +57,16 @@
   .system-health-heading, .system-health-toolbar { padding-inline: 16px; }
   .system-health-body { padding-inline: 16px; }
 }
+
+.system-health-tools { padding: 10px 24px; border-bottom: 1px solid var(--line); flex: 0 0 auto; max-height: 40vh; overflow-y: auto; }
+.system-health-tools > summary, .system-health-section > summary, .system-health-capabilities > summary { cursor: pointer; font-size: 13px; color: var(--text); }
+.system-health-tools > summary { margin-bottom: 4px; }
+.system-health-tools > p { margin-top: 10px; overflow-wrap: anywhere; }
+.system-health-tools .agent-network-settings { margin: 10px 0 0; }
+.system-health-section { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.system-health-section + .system-health-section { margin-top: 0; }
+.system-health-section-heading { margin-bottom: 0; }
+.system-health-section[open] .system-health-section-heading { margin-bottom: 10px; }
+.system-health-inspection > summary { cursor: pointer; color: var(--muted); font-size: 11px; }
+.system-health-inspection { margin-top: 10px; }
+.system-health-tools .agent-guard-actions { margin-top: 8px; }
